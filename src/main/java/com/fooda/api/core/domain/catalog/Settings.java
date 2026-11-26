@@ -11,6 +11,7 @@ public record Settings(BigDecimal packPrice, BigDecimal oilMlPerPack, Long oilSu
                        Long version) {
 
     public static final String FIXED_EXPENSE_TYPE = "fijo";
+    public static final String UNKNOWN_EXPENSE_TYPE = "Ese tipo de gasto no está en la configuración";
 
     public Settings {
         if (packPrice == null || packPrice.signum() <= 0) {

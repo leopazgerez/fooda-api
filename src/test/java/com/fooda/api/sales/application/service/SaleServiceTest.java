@@ -66,7 +66,8 @@ class SaleServiceTest {
     private final long salta = branches.save(branch("Salta", new Shipping(ShippingType.AMOUNT, BigDecimal.ZERO))).id();
     private final long lot;
     private final Settings st = new Settings(new BigDecimal("45000"), new BigDecimal("20"), 4L, 1, 1,
-            new BigDecimal("24000"), 3, 30, BigDecimal.TEN, List.of(), List.of(Settings.FIXED_EXPENSE_TYPE), null);
+            new BigDecimal("24000"), 3, 30, BigDecimal.TEN, List.of("recontacto"),
+            List.of(Settings.FIXED_EXPENSE_TYPE, "materia prima"), null);
 
     {
         settings.save(st);
@@ -153,6 +154,29 @@ class SaleServiceTest {
         assertThat(v.total()).isEqualByComparingTo("0");
         assertThat(payments.findAll()).isEmpty();
         assertThat(movements.findBySale(v.sale().id())).hasSize(1);
+    }
+
+    @Test
+    void reasonOutsideSettingsIs400WithoutSideEffects() {
+        SaleRequest r = new SaleRequest(D, jvg, null, "retail", "cash", " inventado ", null, null, null, null,
+                List.of(line(1, null)));
+        assertThatThrownBy(() -> service.create(r)).isInstanceOf(ValidationException.class)
+                .hasMessage("Ese motivo de venta no está en la configuración")
+                .extracting(e -> ((ValidationException) e).field()).isEqualTo("reason");
+        assertNoSideEffects();
+        SaleRequest known = new SaleRequest(D, jvg, null, "retail", "cash", " recontacto ", null, null, null, null,
+                List.of(line(1, null)));
+        assertThat(service.create(known).sale().reason()).isEqualTo("recontacto");
+    }
+
+    @Test
+    void paidWithPacksExpenseTypeOutsideSettingsIs400WithoutSideEffects() {
+        SaleRequest r = new SaleRequest(D, jvg, null, "paid_with_packs", "cash", null, null, null, "canje",
+                "Materia prima", List.of(line(1, null)));
+        assertThatThrownBy(() -> service.create(r)).isInstanceOf(ValidationException.class)
+                .hasMessage("Ese tipo de gasto no está en la configuración")
+                .extracting(e -> ((ValidationException) e).field()).isEqualTo("expenseType");
+        assertNoSideEffects();
     }
 
     @Test

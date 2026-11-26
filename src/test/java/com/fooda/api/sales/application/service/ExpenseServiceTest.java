@@ -112,6 +112,36 @@ class ExpenseServiceTest {
                 .isInstanceOf(ValidationException.class).hasMessage("Los packs deben ser un número mayor a cero");
     }
 
+    private static ExpenseInput typed(Field<String> type) {
+        return new ExpenseInput(Field.absent(), type, f("Luz"), f(d("1000")), Field.absent(), Field.absent(),
+                Field.absent(), Field.absent(), Field.absent());
+    }
+
+    @Test
+    void typeOutsideSettingsIs400OnCreateAndPatch() {
+        assertThatThrownBy(() -> service.create(typed(f("Fijo"))))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("Ese tipo de gasto no está en la configuración")
+                .extracting(e -> ((ValidationException) e).field()).isEqualTo("type");
+        assertThat(repo.findAll()).isEmpty();
+        Expense e = service.create(typed(f(" fijo ")));
+        assertThat(e.type()).isEqualTo("fijo");
+        assertThatThrownBy(() -> service.update(e.id(), typed(f("luz"))))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("Ese tipo de gasto no está en la configuración");
+        assertThat(service.get(e.id()).type()).isEqualTo("fijo");
+    }
+
+    @Test
+    void patchWithoutTypeKeepsATypeLaterRemovedFromSettings() {
+        Expense e = service.create(typed(f("fijo")));
+        settings.save(new Settings(new BigDecimal("45000"), BigDecimal.ONE, null, 1, 1, BigDecimal.ONE, 1, 1,
+                BigDecimal.ONE, List.of(), List.of("fijo", "otro"), null));
+        Expense saved = repo.save(new Expense(e.id(), e.date(), "viejo", e.detail(), e.amount(), null, null, e.method(),
+                e.paid(), null, null, null, e.version()));
+        assertThat(service.update(saved.id(), patch(f(d("2000")), Field.absent())).type()).isEqualTo("viejo");
+    }
+
     @Test
     void invalidMethodIs400() {
         var bad = new ExpenseInput(Field.absent(), f("fijo"), f("x"), f(d("1")), Field.absent(), f("bitcoin"),

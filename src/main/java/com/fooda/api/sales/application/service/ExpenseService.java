@@ -4,6 +4,7 @@ import com.fooda.api.core.application.port.out.ExpenseRepository;
 import com.fooda.api.core.application.port.out.MonthCloseRepository;
 import com.fooda.api.core.application.port.out.SettingsRepository;
 import com.fooda.api.core.application.port.out.StockLock;
+import com.fooda.api.core.domain.catalog.Settings;
 import com.fooda.api.core.domain.expense.Expense;
 import com.fooda.api.core.domain.expense.PaymentMethod;
 import com.fooda.api.sales.application.port.in.ExpenseInput;
@@ -63,6 +64,7 @@ public class ExpenseService implements ExpenseUseCase {
             stockLock.lock(); // serializes with month close/reopen
             LocalDate date = calendar.orToday(in.date().or(null));
             monthCloses.requireOpen(date);
+            requireKnownType(in.type().or(null));
             BigDecimal amount = in.amount().or(null);
             BigDecimal packs = in.amountPacks().or(null);
             if (amount == null && packs == null) {
@@ -96,6 +98,7 @@ public class ExpenseService implements ExpenseUseCase {
             if (!date.equals(e.date())) {
                 monthCloses.requireOpen(date);
             }
+            requireKnownType(in.type().or(null));
 
             BigDecimal amount = e.amount();
             BigDecimal packs = e.amountPacks();
@@ -120,6 +123,13 @@ public class ExpenseService implements ExpenseUseCase {
                     amount, packs, packPrice, method(in.method().or(null), e.method()), paid == null ? e.paid() : paid,
                     in.notes().or(e.notes()), e.purchaseId(), e.saleId(), version == null ? e.version() : version));
         });
+    }
+
+    /** Only the types listed in settings: "fijo" mistyped as "Fijo" would silently skip the overhead. */
+    private void requireKnownType(String type) {
+        if (type != null && !type.isBlank() && !settings.require().expenseTypes().contains(type.strip())) {
+            throw new ValidationException("type", Settings.UNKNOWN_EXPENSE_TYPE);
+        }
     }
 
     @Override

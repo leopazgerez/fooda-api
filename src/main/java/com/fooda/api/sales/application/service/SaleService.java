@@ -136,6 +136,10 @@ public class SaleService implements SaleUseCase {
             SaleType type = SaleType.of(r.type());
             PaymentMethod method = PaymentMethod.of(r.method(), "method");
             boolean paysWithPacks = type == SaleType.PAID_WITH_PACKS;
+            String reason = blankToNull(r.reason());
+            if (reason != null && !settings.require().saleReasons().contains(reason)) {
+                throw new ValidationException("reason", "Ese motivo de venta no está en la configuración");
+            }
             if (r.lines() == null || r.lines().isEmpty()) {
                 throw new ValidationException("lines", "Agregá al menos un pack");
             }
@@ -150,6 +154,9 @@ public class SaleService implements SaleUseCase {
                 String et = blankToNull(r.expenseType());
                 if (et != null && et.length() > 60) {
                     throw new ValidationException("expenseType", "El tipo de gasto tiene hasta 60 caracteres");
+                }
+                if (et != null && !settings.require().expenseTypes().contains(et)) {
+                    throw new ValidationException("expenseType", Settings.UNKNOWN_EXPENSE_TYPE);
                 }
             }
             boolean income = SaleRules.isIncome(type);
@@ -184,7 +191,7 @@ public class SaleService implements SaleUseCase {
                         .formatted(s.available(), packName(s.packId()), lotCode(s.productionId()), branch.name()));
             }
             monthCloses.requireOpen(day);
-            Sale draft = new Sale(null, day, branch.id(), r.customerId(), type, blankToNull(r.reason()), method,
+            Sale draft = new Sale(null, day, branch.id(), r.customerId(), type, reason, method,
                     income ? r.discount() : null, income ? r.shipping() : null, notes, lines);
             BigDecimal total = SaleRules.total(draft);
             if (total.signum() < 0) {

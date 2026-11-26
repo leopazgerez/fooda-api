@@ -153,7 +153,8 @@ Errores: siempre JSON `{message, status, timestamp}` y, si aplica, `field` (por 
 - **Uso interno** (`internal_use`): descuenta stock pero no genera cobro ni gasto.
 - **Anulación:** devuelve el stock y borra el cobro y el gasto generado. 409 si la fecha cae en un mes cerrado.
 - **Clientes:** `regular` marca al cliente habitual; `follow-ups` lista a quienes hace tiempo no compran y los cumpleaños del día (el 29 de febrero se muestra el 28 en años no bisiestos). 409 al borrar si tiene ventas vivas.
-- **Gastos:** `amount` en pesos o `amountPacks` (se convierte con el precio del pack y se guarda `packPrice`); no ambos. Los generados por una compra o una venta no se editan ni se borran (409 en `origin`); un mes cerrado también da 409.
+- **Motivos:** `reason` de una venta, si viene, tiene que estar en `settings.saleReasons` (400 en `reason`).
+- **Gastos:** `type` tiene que estar en `settings.expenseTypes` (400 en `type`; también `expenseType` del pago con packs). `amount` en pesos o `amountPacks` (se convierte con el precio del pack y se guarda `packPrice`); no ambos. Los generados por una compra o una venta no se editan ni se borran (409 en `origin`); un mes cerrado también da 409.
 - Las reglas viven en `core/domain/sales`; el flujo completo está en `SalesFlowTest`.
 
 ### Finanzas, análisis y dashboard
