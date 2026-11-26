@@ -27,6 +27,7 @@ import java.util.Map;
 @RequestMapping("/api/packs")
 public class PacksController {
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "PackMenuResponse")
     public record MenuResponse(int number, long dishId, String dish, BigDecimal cost) {
     }
 

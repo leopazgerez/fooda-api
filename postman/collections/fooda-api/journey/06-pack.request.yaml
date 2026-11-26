@@ -1,0 +1,20 @@
+$kind: http-request
+name: 'pack'
+method: POST
+url: '{{baseUrl}}/api/packs'
+order: 6000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"name": "Pack {{sfx}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('201', () => pm.response.to.have.status(201));
+      v('packId', j().id);

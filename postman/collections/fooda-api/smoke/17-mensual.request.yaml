@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'mensual'
+method: GET
+url: '{{baseUrl}}/api/finance/monthly'
+order: 17000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('JSON', () => pm.response.to.be.json);
+      pm.test('es un array', () => pm.expect(pm.response.json()).to.be.an('array'));

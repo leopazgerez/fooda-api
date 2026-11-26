@@ -8,6 +8,7 @@ import java.util.List;
 
 public record StockView(List<Row> rows, List<BranchTotal> byBranch) {
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "StockRow")
     public record Row(long branchId, String branch, long productionId, String lot, LocalDate lotDate, long packId,
                       String pack, int quantity, BigDecimal price) {
     }

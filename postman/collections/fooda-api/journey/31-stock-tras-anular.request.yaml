@@ -1,0 +1,17 @@
+$kind: http-request
+name: 'stock tras anular'
+method: GET
+url: '{{baseUrl}}/api/stock?packId={{packId}}&productionId={{productionId}}'
+order: 31000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const rows = j().rows.filter(r => String(r.packId) === pm.collectionVariables.get('packId'));
+      const sum = f => rows.filter(f).reduce((a, r) => a + r.quantity, 0);
+      pm.test('sede con 4', () => pm.expect(sum(r => String(r.branchId) === pm.collectionVariables.get('branchId'))).to.eql(4));
+      pm.test('lote con 8 en total', () => pm.expect(sum(() => true)).to.eql(8));

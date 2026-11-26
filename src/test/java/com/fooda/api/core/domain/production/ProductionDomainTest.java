@@ -122,4 +122,12 @@ class ProductionDomainTest {
         assertThatThrownBy(() -> expense("t", "d", d("1"), null, d("2"))).isInstanceOf(ValidationException.class);
         assertThat(expense("t", "d", d("1"), d("2"), d("3")).packPrice()).isEqualByComparingTo("3");
     }
+
+    @Test void invariantMessages() {
+        invalid(() -> production(ProductionStatus.PLANNED, D, null), "closedOn",
+                "closedOn debe estar solo en producciones cerradas");
+        invalid(() -> expense("t", "d", d("1"), d("1"), null), "amountPacks", "amountPacks y packPrice van juntos");
+        invalid(() -> new StockMovement(null, D, 1, 1, 1, 0, MovementType.SALE, null, null), "quantity",
+                "quantity no puede ser 0");
+    }
 }

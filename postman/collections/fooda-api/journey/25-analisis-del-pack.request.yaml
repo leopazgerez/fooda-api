@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'analisis del pack'
+method: GET
+url: '{{baseUrl}}/api/analysis/packs?groupBy=month'
+order: 25000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const q = j().rows.filter(r => String(r.packId) === pm.collectionVariables.get('packId')).reduce((a, r) => a + r.quantity, 0);
+      pm.test('1 pack vendido', () => pm.expect(q).to.eql(1));

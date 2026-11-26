@@ -1,0 +1,25 @@
+$kind: http-request
+name: 'cerrar mes'
+method: POST
+url: '{{baseUrl}}/api/finance/month-closes'
+order: 22000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"month": "{{month}}"}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (pm.collectionVariables.get('monthWasClosed') === 'yes') { pm.execution.skipRequest(); }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.test('cerrado', () => pm.expect(j().closed).to.be.true);
+      if (pm.response.code === 201) { v('journeyClosedMonth', 'yes'); }

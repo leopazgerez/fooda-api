@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'reabrir produccion'
+method: POST
+url: '{{baseUrl}}/api/productions/{{productionId}}/reopen'
+order: 32000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('planned', () => pm.expect(j().status).to.eql('planned'));

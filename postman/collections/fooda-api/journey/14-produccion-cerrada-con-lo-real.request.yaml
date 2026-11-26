@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'produccion cerrada con lo real'
+method: GET
+url: '{{baseUrl}}/api/productions/{{productionId}}'
+order: 14000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const p = j();
+      pm.test('closed con actual 8', () => { pm.expect(p.status).to.eql('closed'); pm.expect(p.packLines[0].actual).to.eql(8); pm.expect(p.sold).to.eql(0); });

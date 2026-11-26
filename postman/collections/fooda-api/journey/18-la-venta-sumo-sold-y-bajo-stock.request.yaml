@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'la venta sumo sold y bajo stock'
+method: GET
+url: '{{baseUrl}}/api/productions/{{productionId}}'
+order: 18000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('sold 1', () => pm.expect(j().sold).to.eql(1));

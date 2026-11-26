@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'cerrar produccion con reparto'
+method: POST
+url: '{{baseUrl}}/api/productions/{{productionId}}/close'
+order: 13000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"lines": [{"packId": {{packId}}, "actual": 8}], "distribution": [{"branchId": {{branchId}}, "packId": {{packId}}, "quantity": 4}]}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));

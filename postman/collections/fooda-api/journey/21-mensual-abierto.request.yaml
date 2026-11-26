@@ -1,0 +1,16 @@
+$kind: http-request
+name: 'mensual abierto'
+method: GET
+url: '{{baseUrl}}/api/finance/monthly'
+order: 21000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const m = j().find(x => x.month === pm.collectionVariables.get('month'));
+      pm.collectionVariables.set('monthWasClosed', m && m.closed ? 'yes' : 'no');
+      pm.test('mes actual abierto', () => { pm.expect(m).to.exist; pm.expect(m.closed).to.be.false; });

@@ -125,4 +125,11 @@ class UserServiceTest {
         assertThat(root.role()).isEqualTo(Role.ADMIN);
         assertThat(root.emailVerified()).isTrue();
     }
+
+    @Test
+    void notFoundAndPagingMessages() {
+        assertThatThrownBy(() -> service.get(new UserId(99))).hasMessage("No se encontró el usuario");
+        assertThatThrownBy(() -> service.list(-1, 10)).hasMessage("La página debe ser 0 o mayor");
+        assertThatThrownBy(() -> service.list(0, 101)).hasMessage("El tamaño debe estar entre 1 y 100");
+    }
 }

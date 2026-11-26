@@ -1,0 +1,23 @@
+$kind: http-request
+name: 'bandeja (la crea si falta)'
+method: GET
+url: '{{baseUrl}}/api/supplies?size=200'
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const t = j().items.find(s => s.packagingType === 'tray');
+      if (t) { v('trayId', t.id); }
+      else {
+        // solo puede haber un insumo bandeja y la base limpia no trae ninguno: se crea una vez y queda
+        pm.sendRequest({url: pm.variables.replaceIn('{{baseUrl}}/api/supplies'), method: 'POST',
+          header: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pm.collectionVariables.get('accessToken')},
+          body: {mode: 'raw', raw: JSON.stringify({name: 'Bandeja ' + pm.collectionVariables.get('sfx'), unit: 'u',
+            supplierId: Number(pm.collectionVariables.get('supplierId')), content: 50, packagePrice: 5000, packagingType: 'tray'})}},
+          (err, res) => { pm.test('bandeja creada', () => { pm.expect(err).to.be.null; pm.expect(res.code).to.eql(201); }); v('trayId', res.json().id); });
+      }

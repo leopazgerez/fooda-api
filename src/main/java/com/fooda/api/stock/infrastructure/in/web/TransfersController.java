@@ -36,6 +36,7 @@ public class TransfersController {
         this.transfers = transfers;
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "TransferLineResponse")
     public record LineResponse(long productionId, String lot, long packId, String pack, int quantity) {
     }
 

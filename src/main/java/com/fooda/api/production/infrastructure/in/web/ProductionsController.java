@@ -71,6 +71,7 @@ public class ProductionsController {
     public record IngredientResponse(String name, BigDecimal quantity, String unit) {
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "ProductionMenuResponse")
     public record MenuResponse(int number, String dish, List<IngredientResponse> ingredients,
                                RecipeBookPackShared sharedWith, Integer combinedTotal) {
     }

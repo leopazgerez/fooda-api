@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'la compra quedo comprada'
+method: GET
+url: '{{baseUrl}}/api/purchases/{{purchaseId}}'
+order: 12000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('status bought', () => pm.expect(j().status).to.eql('bought'));

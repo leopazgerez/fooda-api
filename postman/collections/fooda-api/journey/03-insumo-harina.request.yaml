@@ -1,0 +1,20 @@
+$kind: http-request
+name: 'insumo harina'
+method: POST
+url: '{{baseUrl}}/api/supplies'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"name": "Harina {{sfx}}", "unit": "g", "supplierId": {{supplierId}}, "content": 1000, "packagePrice": 9500}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('201', () => pm.response.to.have.status(201));
+      v('flourId', j().id);

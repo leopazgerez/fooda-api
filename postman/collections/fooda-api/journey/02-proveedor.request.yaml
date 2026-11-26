@@ -1,0 +1,27 @@
+$kind: http-request
+name: 'proveedor'
+method: POST
+url: '{{baseUrl}}/api/suppliers'
+order: 2000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"name": "Prov {{sfx}}"}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      pm.collectionVariables.set('sfx', String(Date.now()));
+      pm.collectionVariables.set('journeyClosedMonth', 'no');
+      pm.collectionVariables.set('monthWasClosed', 'no');
+      pm.collectionVariables.set('month', new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 7));
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('201', () => pm.response.to.have.status(201));
+      v('supplierId', j().id);

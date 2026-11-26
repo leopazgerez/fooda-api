@@ -12,6 +12,7 @@ public record VersionAt(PackVersion version, LocalDate until, List<Menu> menus, 
     public record Menu(int number, String dish) {
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "VersionChange")
     public record Change(int number, String before, String after, int newNumber) {
     }
 }

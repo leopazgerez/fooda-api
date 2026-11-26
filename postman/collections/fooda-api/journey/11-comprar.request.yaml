@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'comprar'
+method: POST
+url: '{{baseUrl}}/api/purchases/{{purchaseId}}/buy'
+order: 11000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {{purchaseBody}}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));

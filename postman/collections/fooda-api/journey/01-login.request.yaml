@@ -1,0 +1,22 @@
+$kind: http-request
+name: 'login'
+method: POST
+url: '{{baseUrl}}/api/auth/login'
+order: 1000
+auth:
+  type: noauth
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"email": "{{adminEmail}}", "password": "{{adminPassword}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('login 200', () => pm.response.to.have.status(200));
+      const s = pm.response.json();
+      pm.test('sesion con accessToken', () => pm.expect(s.accessToken).to.be.a('string').and.not.empty);
+      pm.collectionVariables.set('accessToken', s.accessToken);

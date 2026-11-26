@@ -1,0 +1,8 @@
+$kind: collection
+name: fooda-api
+description: 'smoke: solo lectura (login + GET). journey: escribe datos, solo para entornos local o de prueba.'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{accessToken}}'

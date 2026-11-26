@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'sin token 401'
+method: GET
+url: '{{baseUrl}}/api/packs'
+order: 21000
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('401', () => pm.response.to.have.status(401));
+      pm.test('error con message y status', () => { const b = pm.response.json(); pm.expect(b.message).to.be.a('string'); pm.expect(b.status).to.eql(401); });

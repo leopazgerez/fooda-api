@@ -72,4 +72,9 @@ class SaleRulesTest {
         assertThat(SaleType.of("paid_with_packs")).isEqualTo(SaleType.PAID_WITH_PACKS);
         assertThatThrownBy(() -> SaleType.of("x")).isInstanceOf(ValidationException.class).hasMessage("Tipo de venta inválido");
     }
+
+    @Test
+    void negativeDiscountOrShippingMessage() {
+        assertThatThrownBy(() -> sale(SaleType.RETAIL, -1, 0)).hasMessage("Descuento y envío deben ser ≥ 0");
+    }
 }

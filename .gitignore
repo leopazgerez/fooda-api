@@ -52,3 +52,9 @@ docs/
 ### Environments (secrets) ###
 .env*
 !.env.example
+
+# Postman: environment local con credenciales reales
+postman/environments/*.private.environment.yaml
+
+# k6 baseline dumps
+perf/snapshots/

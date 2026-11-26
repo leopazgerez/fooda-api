@@ -1,0 +1,17 @@
+$kind: http-request
+name: 'compra pendiente'
+method: GET
+url: '{{baseUrl}}/api/purchases?productionId={{productionId}}'
+order: 10000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const p = j().items[0];
+      pm.test('hay compra pendiente', () => { pm.expect(p).to.exist; pm.expect(p.status).to.eql('pending'); });
+      v('purchaseId', p.id);
+      v('purchaseBody', JSON.stringify({lines: p.lines.map(l => ({supplyId: l.supplyId, quantity: 5, packagePrice: 9000}))}));

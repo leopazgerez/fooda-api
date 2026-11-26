@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'borrar cliente'
+method: DELETE
+url: '{{baseUrl}}/api/customers/{{customerId}}'
+order: 34000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('204', () => pm.response.to.have.status(204));

@@ -39,6 +39,7 @@ public class SalesController {
         this.sales = sales;
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "SalesLineResponse")
     public record LineResponse(long productionId, String lot, long packId, String pack, int quantity,
                                BigDecimal unitPrice) {
     }

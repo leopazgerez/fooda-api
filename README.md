@@ -252,3 +252,104 @@ Para entender lo que genera, o para armar un módulo distinto a mano (ejemplo: `
 8. **Seguridad** (`config/SecurityConfig.java`), solo si hace falta: por defecto todo `/api/**` pide Bearer. Para abrir una ruta agregala a los `permitAll`; para restringir, agregá un permiso (`NOTES_WRITE`) a `Permission` y a los roles que correspondan, y anotá el método del controller con `@PreAuthorize("hasAuthority('NOTES_WRITE')")` (como `UsersController`). En el `@WebMvcTest`, `jwt().authorities(new SimpleGrantedAuthority("NOTES_WRITE"))`.
 
 Al final corré `./mvnw test`: `HexagonalArchitectureTest` te avisa si una capa depende de lo que no debe.
+
+## Pruebas contra una API levantada
+
+Colección del Postman CLI en `postman/` (versionada, sin credenciales): `postman/collections/fooda-api` con las carpetas `smoke` y `journey`, y el environment `postman/environments/local.environment.yaml` (`baseUrl`, y `adminEmail`/`adminPassword` secretas y vacías).
+
+1. Levantar la API: `docker compose up -d`, `set -a; source .env.local; set +a` y `./mvnw spring-boot:run`.
+2. Credenciales: no van en archivos versionados ni en la línea de comandos (se verían en `ps` y en el historial). Se arma una copia local del environment, ignorada por git (`*.private.environment.yaml`), con los valores de `.env.local`:
+
+```bash
+set -a; source .env.local; set +a
+python3 - <<'PY'
+import os, re
+s = open("postman/environments/local.environment.yaml").read()
+for k, v in (("adminEmail", os.environ["APP_ADMIN_EMAIL"]), ("adminPassword", os.environ["APP_ADMIN_PASSWORD"])):
+    s = re.sub(r"(key: %s\n    value: )''" % k, lambda m: m.group(1) + "'" + v.replace("'", "''") + "'", s)
+open("postman/environments/local.private.environment.yaml", "w").write(s)
+PY
+postman collection run postman/collections/fooda-api -i smoke   -e postman/environments/local.private.environment.yaml   # solo lectura: login + GET; seguro contra cualquier entorno
+postman collection run postman/collections/fooda-api -i journey -e postman/environments/local.private.environment.yaml   # escribe datos con nombres únicos
+```
+
+**Nunca correr `journey` contra producción ni contra datos reales:** crea y anula ventas, gastos y producciones, y cierra y reabre el mes actual.
+
+`journey` planifica, compra, cierra con reparto, vende, gasta, cierra el mes, prueba el 409 y reabre el mes, y anula lo que se puede. Deja proveedor, insumo, plato, pack, sede y producción (no se pueden borrar con referencias) y, si la base no tenía, un insumo bandeja.
+
+## Pruebas de carga (k6)
+
+Scripts en `perf/` (manuales, nunca parte de `mvn test`). Todos hacen `setup()`: guarda + login + seed por API (catálogo, sede y una producción cerrada con 100000 packs en la sede, el máximo aceptado por `StockRules.MAX_QUANTITY`).
+
+| Script | Qué mide |
+|---|---|
+| `load.js` | carga sostenida: `RATE` req/s (20) durante 5 min, 80% lecturas (`/api/stock`, `/api/dashboard`, `/api/sales`, `/api/finance/monthly`) y 20% escrituras (venta y traslado de 1 pack) |
+| `breakpoint.js` | rampa de 5 hasta `MAX_RATE` req/s (300) en `DURATION` (10m), misma mezcla; busca el punto de quiebre |
+| `writes.js` | igual que `breakpoint.js` pero solo escrituras de stock (venta, traslado, ajuste): contención del `StockLock` |
+
+Variables: `BASE_URL` (`http://localhost:8080`), `ADMIN_EMAIL` y `ADMIN_PASSWORD` (solo por env), `MAX_ERROR_RATE` (0.01), `P95_MS` (500), `RATE`, `MAX_RATE`, `DURATION`, `ALLOW_REMOTE`. Con API local levantada (ver sección anterior); k6 corre en Docker y lee `perf/` montado (los scripts importan `lib.js`, no sirve por stdin):
+
+```bash
+set -a; source .env.local; set +a   # APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD
+docker run --rm -v "$PWD/perf:/perf" --add-host=host.docker.internal:host-gateway \
+  -e BASE_URL=http://host.docker.internal:${PORT:-8080} -e ADMIN_EMAIL=$APP_ADMIN_EMAIL -e ADMIN_PASSWORD=$APP_ADMIN_PASSWORD \
+  grafana/k6 run /perf/breakpoint.js            # + -e DURATION=1m -e MAX_RATE=50 para una prueba corta
+```
+
+El stock sembrado es de 100000 packs: un `MAX_RATE` o `DURATION` mayores en `writes.js` pueden agotarlo, y esos 4xx no son un punto de quiebre. El access token de `setup()` dura `APP_JWT_ACCESS_TTL` (15m por defecto): las corridas más largas reciben 401 y abortan, subí el TTL para pruebas largas. Compará corridas sobre una DB limpia: cada venta o traslado lee todos los movimientos de stock bajo el lock global, así que el costo por escritura crece con la tabla `stock_movement`.
+
+**Escriben datos** (proveedor, pack, sede, producción, ventas, traslados) con nombres únicos: nunca contra producción ni datos reales. Si `BASE_URL` no es local (`localhost`, `127.0.0.1`, `host.docker.internal`) abortan antes de hacer cualquier request, salvo `ALLOW_REMOTE=1`.
+
+**Medir con volumen fijo (baseline).** Cada venta o traslado lee todos los movimientos bajo el lock global, así que el costo crece con el volumen: los números solo se comparan entre corridas sobre la misma base. `seed-volume.js` arma el volumen: catálogo (2 packs), 3 sedes además de la cocina, `WEEKS` (52) producciones semanales cerradas (600 por pack, 150 por pack y sede) y `SALES` (20000) ventas `retail` de 1-2 packs con fecha entre el cierre de su lote y hoy, con un traslado cada 10 y un gasto `personal` cada 70 iteraciones. Los datos usan una semilla (`SEED`, 42) pero dependen del día (fechas relativas a hoy) y del orden en que los VUs toman las iteraciones, así que dos seeds no dan una base idéntica: por eso se siembra una vez y se restaura el mismo dump antes de cada corrida. Variables: `VUS` (10), `SALES`, `WEEKS`, `SEED`. Cada VU renueva su token cada 10 min. La falta de stock en la sede/lote elegido se cuenta como `salteadas`; cualquier otro error cuenta en `errores` y corta el seed (umbral `seed_errors` con `count==0`). Tarda cerca de una hora o más (cada venta es más lenta a medida que crece `stock_movement`) y al final imprime `SEED: producciones=... ventas=... traslados=... gastos=... salteadas=... errores=...`.
+
+Procedimiento (desde la raíz del repo; la API se levanta con `.env.local` cargado y `$K6` es el `docker run` de arriba):
+
+```bash
+set -a; source .env.local; set +a
+K6="docker run --rm -v $PWD/perf:/perf --add-host=host.docker.internal:host-gateway -e BASE_URL=http://host.docker.internal:${PORT:-8080} -e ADMIN_EMAIL=$APP_ADMIN_EMAIL -e ADMIN_PASSWORD=$APP_ADMIN_PASSWORD grafana/k6 run"
+
+# 1. sembrar una vez
+docker compose down -v && docker compose up -d     # base limpia
+./mvnw spring-boot:run                             # API (otra terminal)
+$K6 /perf/seed-volume.js
+docker compose exec -T db psql -U fooda -c "SELECT (SELECT count(*) FROM sale) AS sales, (SELECT count(*) FROM stock_movement) AS movements"
+# detener la API, y:
+perf/snapshot.sh baseline                          # perf/snapshots/baseline.dump (ignorado por git)
+
+# 2. por cada corrida: restaurar, levantar la API, medir
+perf/restore.sh baseline                           # con la API detenida
+./mvnw spring-boot:run                             # otra terminal
+$K6 /perf/breakpoint.js
+# detener la API; de nuevo restore.sh baseline -> API -> $K6 /perf/writes.js
+```
+
+Tras cambios de código se reutiliza el MISMO `baseline.dump`: Flyway aplica al arrancar las migraciones nuevas (p. ej. un índice; anotá cuánto tarda en construirse sobre el volumen). El dump congela el día de las fechas y el orden de inserción, que son lo que un seed nuevo no reproduce. `snapshot.sh` y `restore.sh` usan el servicio `db` de compose (usuario/base `fooda`; `PG_USER`, `PG_DB` los cambian, y `PG_CONTAINER=<contenedor>` usa `docker exec` en otro Postgres). Las corridas largas de `breakpoint.js` / `writes.js` siguen necesitando un `APP_JWT_ACCESS_TTL` mayor que su duración (su token sale de un único `setup()`).
+
+Cómo leer el resultado: los umbrales `http_req_failed` (`MAX_ERROR_RATE`) y `http_req_duration` p95 (`P95_MS`) tienen `abortOnFail`; el test corta apenas se pasa alguno. La tasa a la que cortó (`http_reqs` / tiempo, o el punto de la rampa en ese instante) es el quiebre. El resumen agrupa p95 por endpoint (`{name:METHOD /ruta}`) para ver cuál se degrada primero.
+
+## Pruebas
+
+`./mvnw test` (Docker corriendo). Las pruebas e2e están en `src/test/java/com/fooda/api/e2e`: levantan la app en un puerto aleatorio con Postgres de Testcontainers y la prueban por HTTP real.
+
+| Suite | Qué cubre |
+|---|---|
+| `ContractSmokeE2eTest` | Login, `GET /api/me` y `GET /api/packs` contra el contrato OpenAPI |
+| `PermissionMatrixE2eTest` | Un test por endpoint (`MÉTODO ruta`): sin token 401, sin permiso 403, nunca 5xx |
+| `ErrorContractE2eTest` | Como ADMIN: id inexistente da 404 en cada ruta con id, JSON malformado 400, y las reglas de negocio que responden 4xx |
+| `FoodaJourneyE2eTest` | Un recorrido de negocio que tiene que tocar por sí solo cada operación documentada |
+| `MessageCoverageTest` | Cada mensaje de error de dominio (`ValidationException`, `ConflictException`, `ResourceNotFoundException`) de `src/main` lo menciona algún test |
+
+Qué garantiza:
+
+- **Inventario automático:** los endpoints se leen de la app en ejecución, no de una lista a mano. Todo endpoint tiene que estar documentado en OpenAPI. Pasa por la matriz de permisos (sin permiso 403, nunca 5xx) y por las de errores (JSON malformado, tipo JSON equivocado). Excepciones: `/api/auth/**` queda fuera de la matriz de 401 porque es público, y `POST /api/productions/{id}/reopen` fuera del JSON malformado (`NO_BODY`: no lee cuerpo). Las excepciones de 404 por id inexistente viven en `NOT_404` de `ErrorContractE2eTest` y las de 2xx del recorrido en `NOT_COVERABLE` de `FoodaJourneyE2eTest`; hoy ambas están vacías.
+- **Contrato:** cada respuesta 2xx se valida contra el OpenAPI publicado. Un campo no documentado o un `null` inesperado rompe el test. Los `null` reales están en `config/OpenApiNullables.java`, uno por línea con el motivo, y se publican también en el spec de producción (OpenAPI 3.1: tipo `null` o `anyOf` con `$ref`; `OpenApi31NullableTest` lo verifica). Las pruebas e2e validan contra 3.0 (`springdoc.api-docs.version=openapi_3_0`) porque el validador no valida cuerpos en 3.1.
+- **Mensajes:** un mensaje de error del dominio sin test falla `MessageCoverageTest`.
+
+Schemas renombrados en el OpenAPI (reemplazan a los `MenuResponse`, `LineResponse`, `Row` y `Change`, que se mezclaban entre módulos): `PackMenuResponse`, `ProductionMenuResponse`, `PurchaseLineResponse`, `SalesLineResponse`, `TransferLineResponse`, `StockRow`, `AnalysisRow`, `AnalysisChange` y `VersionChange`. Los clientes del front generados desde el spec tienen que regenerarse.
+
+Para agregar un endpoint sin romper estas pruebas:
+
+1. Documentarlo (springdoc lo publica desde el controller y los DTOs; las respuestas 201 y 204 se resuelven solas en `config/OpenApiStatuses.java`).
+2. Sumarlo al recorrido de `FoodaJourneyE2eTest`. Si no puede responder un 2xx o un 404, va en la lista de excepciones de la clase con el motivo.
+3. Agregar un campo a `OpenApiNullables` solo si de verdad puede venir `null`, con el motivo en un comentario.
+4. Si tiene un mensaje de error nuevo, un test tiene que mencionarlo.

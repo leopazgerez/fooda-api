@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'stock'
+method: GET
+url: '{{baseUrl}}/api/stock'
+order: 11000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('JSON', () => pm.response.to.be.json);
+      pm.test('forma esperada', () => { const b = pm.response.json(); pm.expect(b).to.have.property("rows"); pm.expect(b).to.have.property("byBranch"); });

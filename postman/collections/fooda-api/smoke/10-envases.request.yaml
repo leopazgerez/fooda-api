@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'envases'
+method: GET
+url: '{{baseUrl}}/api/packaging'
+order: 10000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('JSON', () => pm.response.to.be.json);
+      pm.test('bandeja y sticker con sus campos', () => { const b = pm.response.json();
+        ['tray', 'sticker'].forEach(k => { pm.expect(b).to.have.property(k);
+          ['supplyId', 'bought', 'consumed', 'stock', 'need', 'enough'].forEach(f => pm.expect(b[k], k).to.have.property(f));
+          pm.expect(b[k].enough).to.be.a('boolean'); pm.expect(b[k].stock).to.be.a('number'); }); });

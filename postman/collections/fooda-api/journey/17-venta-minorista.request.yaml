@@ -1,0 +1,21 @@
+$kind: http-request
+name: 'venta minorista'
+method: POST
+url: '{{baseUrl}}/api/sales'
+order: 17000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"branchId": {{branchId}}, "customerId": {{customerId}}, "type": "retail", "method": "cash", "lines": [{"productionId": {{productionId}}, "packId": {{packId}}, "quantity": 1}]}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const j = () => pm.response.json();
+      const v = (k, x) => pm.collectionVariables.set(k, String(x));
+      pm.test('201', () => pm.response.to.have.status(201));
+      v('saleId', j().id);
+      pm.test('total numerico', () => pm.expect(Number(j().total)).to.be.above(0));

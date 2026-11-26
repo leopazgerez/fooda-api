@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'settings'
+method: GET
+url: '{{baseUrl}}/api/settings'
+order: 7000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('JSON', () => pm.response.to.be.json);
+      pm.test('forma esperada', () => { const b = pm.response.json(); pm.expect(b).to.have.property("packPrice"); pm.expect(b).to.have.property("version"); });

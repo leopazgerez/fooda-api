@@ -43,4 +43,13 @@ class ListingTest {
         assertThat(p.items()).isEmpty();
         assertThat(p.total()).isEqualTo(1);
     }
+
+    @Test
+    void listQueryAndSortMessages() {
+        assertThatThrownBy(() -> new ListQuery(-1, 20, null, null)).hasMessage("Página inválida");
+        assertThatThrownBy(() -> new ListQuery(0, 201, null, null)).hasMessage("Tamaño inválido");
+        assertThatThrownBy(() -> new ListQuery(0, 20, null, "up")).hasMessage("Dirección inválida");
+        assertThatThrownBy(() -> Listing.page(List.<Item>of(), new ListQuery(0, 20, "x", null), Map.of(), "name", "asc",
+                Comparator.comparingLong(Item::id))).hasMessage("Orden inválido");
+    }
 }

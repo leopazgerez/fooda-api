@@ -37,6 +37,7 @@ public class PurchasesController {
         this.purchases = purchases;
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "PurchaseLineResponse")
     public record LineResponse(long supplyId, String supply, String unit, BigDecimal content, BigDecimal quantity,
                                BigDecimal packagePrice) {
     }
