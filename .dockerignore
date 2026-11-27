@@ -1,0 +1,7 @@
+# La imagen solo necesita mvnw, .mvn, pom.xml y src/main
+*
+!mvnw
+!.mvn/
+!pom.xml
+!src/
+src/test/
