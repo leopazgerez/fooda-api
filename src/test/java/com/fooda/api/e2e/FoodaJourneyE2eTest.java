@@ -361,6 +361,15 @@ class FoodaJourneyE2eTest extends E2eTest {
             assertThat(analysed).as(q).isEqualTo(1);
         }
         ok(admin.get("/api/analysis/packs/" + ids.c.pack() + "/version-at?date=" + today()), 200);
+        String range = "from=2020-01-01&to=" + today();
+        assertThat(ok(admin.get("/api/analysis/summary?" + range + "&branchId=" + ids.branch), 200)
+                .get("current").get("packs").asInt()).isGreaterThanOrEqualTo(0);
+        assertThat(ok(admin.get("/api/analysis/packs/margin?" + range), 200).get("productions").isArray()).isTrue();
+        assertThat(ok(admin.get("/api/analysis/events?" + range), 200).get("events").isArray()).isTrue();
+        assertThat(ok(admin.get("/api/analysis/productions/" + ids.production + "/cost-drivers?packId=" + ids.c.pack()),
+                200).get("code").asText()).isNotBlank();
+        assertThat(ok(admin.get("/api/analysis/supplies/price-changes?" + range), 200).get("supplies").isArray())
+                .isTrue();
         int dashboardQty = 0;
         for (JsonNode r : ok(admin.get("/api/dashboard"), 200).get("salesByPack")) {
             if (r.get("packId").asLong() == ids.c.pack()) dashboardQty += r.get("quantity").asInt();

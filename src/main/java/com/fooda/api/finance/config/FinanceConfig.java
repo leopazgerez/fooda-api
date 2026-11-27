@@ -36,7 +36,11 @@ public class FinanceConfig {
 
     @Bean
     AnalysisUseCase analysisUseCase(SaleRepository sales, PackRepository packs, DishRepository dishes,
-                                    BranchRepository branches, BusinessCalendar calendar) {
-        return new AnalysisService(sales, packs, dishes, branches, calendar);
+                                    BranchRepository branches, ProductionRepository productions,
+                                    SupplyRepository supplies, ExpenseRepository expenses,
+                                    MonthCloseRepository monthCloses, SettingsRepository settings,
+                                    BusinessCalendar calendar) {
+        return new AnalysisService(sales, packs, dishes, branches, productions, supplies, expenses, monthCloses,
+                settings, calendar);
     }
 }

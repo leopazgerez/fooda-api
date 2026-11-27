@@ -66,4 +66,17 @@ class SaleProfitsTest {
         assertThat(p.of(sale(10L, 1L, 1))).isEqualByComparingTo(one);
         assertThat(p.of(sale(10L, 1L, 2))).isEqualByComparingTo(one.multiply(BigDecimal.valueOf(2)));
     }
+
+    @Test
+    void ofEqualsSumOfLinesAndLotCostIsActualPlusOverhead() {
+        var closes = Map.of(YearMonth.of(2026, 11), new MonthClose(YearMonth.of(2026, 11), new BigDecimal("800"), D));
+        SaleProfits p = profits(closes, jvg);
+        Sale s = new Sale(1L, D, 1L, null, SaleType.RETAIL, null, PaymentMethod.CASH, null, null, null,
+                List.of(new SaleLine(10L, PACK, 2, new BigDecimal("45000")), new SaleLine(10L, PACK, 1,
+                        new BigDecimal("40000"))));
+        BigDecimal lines = s.lines().stream().map(l -> p.ofLine(s, l)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(p.of(s)).isEqualByComparingTo(lines);
+        assertThat(p.lotCost(10L, PACK)).isEqualByComparingTo("14800");
+        assertThat(p.overhead(lot)).isEqualByComparingTo("800");
+    }
 }

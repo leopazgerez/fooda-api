@@ -3,6 +3,19 @@ package com.fooda.api.finance.application.service;
 import com.fooda.api.catalog.fakes.InMemoryBranchRepository;
 import com.fooda.api.catalog.fakes.InMemoryDishRepository;
 import com.fooda.api.catalog.fakes.InMemoryPackRepository;
+import com.fooda.api.catalog.fakes.InMemorySettingsRepository;
+import com.fooda.api.catalog.fakes.InMemorySupplyRepository;
+import com.fooda.api.core.domain.finance.MonthClose;
+import com.fooda.api.core.domain.production.Production;
+import com.fooda.api.core.domain.production.ProductionLine;
+import com.fooda.api.core.domain.production.ProductionSnapshot;
+import com.fooda.api.core.domain.production.ProductionStatus;
+import com.fooda.api.core.domain.production.SnapshotPack;
+import com.fooda.api.finance.application.port.in.AnalysisEvents;
+import com.fooda.api.finance.application.port.in.PackMargins;
+import com.fooda.api.production.fakes.FixedMonthCloses;
+import com.fooda.api.production.fakes.InMemoryExpenseRepository;
+import com.fooda.api.production.fakes.InMemoryProductionRepository;
 import com.fooda.api.core.domain.catalog.*;
 import com.fooda.api.core.domain.sales.Sale;
 import com.fooda.api.core.domain.sales.SaleLine;
@@ -20,6 +33,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,8 +44,143 @@ class AnalysisServiceTest {
     private final InMemoryPackRepository packs = new InMemoryPackRepository();
     private final InMemoryDishRepository dishes = new InMemoryDishRepository();
     private final InMemoryBranchRepository branches = new InMemoryBranchRepository();
-    private final AnalysisService service = new AnalysisService(sales, packs, dishes, branches,
+    private final InMemoryProductionRepository productions = new InMemoryProductionRepository();
+    private final InMemorySupplyRepository supplies = new InMemorySupplyRepository();
+    private final InMemoryExpenseRepository expenses = new InMemoryExpenseRepository();
+    private final FixedMonthCloses closes = new FixedMonthCloses();
+    private final InMemorySettingsRepository settings = new InMemorySettingsRepository();
+    private final AnalysisService service = new AnalysisService(sales, packs, dishes, branches, productions, supplies,
+            expenses, closes, settings,
             new BusinessCalendar(Clock.fixed(Instant.parse("2026-11-16T15:00:00Z"), ZoneOffset.UTC)));
+
+    {
+        settings.save(new Settings(new BigDecimal("1000"), null, null, 0, 0, BigDecimal.ZERO, 3, 30,
+                new BigDecimal("0.15"), List.of(), List.of(Settings.FIXED_EXPENSE_TYPE), null));
+        closes.closes.put(java.time.YearMonth.of(2026, 10), new MonthClose(java.time.YearMonth.of(2026, 10),
+                BigDecimal.ZERO, LocalDate.of(2026, 11, 1)));
+        closes.closes.put(java.time.YearMonth.of(2026, 11), new MonthClose(java.time.YearMonth.of(2026, 11),
+                BigDecimal.ZERO, LocalDate.of(2026, 11, 16)));
+        supplies.save(new Supply(1L, "Harina", Unit.G, 1, null, BigDecimal.ONE, null, null, null, true, null));
+    }
+
+    private static final LocalDate NOV1 = LocalDate.of(2026, 11, 1);
+    private static final LocalDate NOV16 = LocalDate.of(2026, 11, 16);
+
+    private Production lot(long id, int number, String closedOn, String cost) {
+        Dish d = new Dish(dishA, "Milanesa", List.of(new RecipeLine(1L, BigDecimal.ONE, Unit.G, BigDecimal.ONE)), null);
+        var snap = new ProductionSnapshot(Map.of(1L, new BigDecimal(cost)), Map.of(dishA, d),
+                List.of(new SnapshotPack(pack, 1L, List.of(new MenuSlot(1, dishA)))), settings.require(),
+                supplies.findAll());
+        LocalDate day = LocalDate.parse(closedOn);
+        return productions.save(new Production(id, number + " NOV 26", number, ProductionStatus.CLOSED, day, day,
+                List.of(new ProductionLine(pack, 10, 10)), snap, Map.of(), null, null));
+    }
+
+    private long branch(String name) {
+        return branches.save(new Branch(null, name, "", 10, 1, 1, new Shipping(ShippingType.AMOUNT, BigDecimal.ZERO),
+                false, false, null)).id();
+    }
+
+    private void sell(LocalDate day, long branchId, long lot, int qty) {
+        sales.add(new Sale(null, day, branchId, null, SaleType.RETAIL, null, null, null, null, null,
+                List.of(new SaleLine(lot, pack, qty, new BigDecimal("1000")))));
+    }
+
+    @Test
+    void summaryComparesWithPreviousRange() {
+        long b = branch("JVG");
+        lot(1, 1, "2026-10-10", "400");
+        sell(LocalDate.of(2026, 10, 20), b, 1, 1);
+        sell(LocalDate.of(2026, 11, 5), b, 1, 3);
+        var r = service.summary(NOV1, NOV16, null);
+        assertThat(r.previousFrom()).isEqualTo(LocalDate.of(2026, 10, 16));
+        assertThat(r.previousTo()).isEqualTo(LocalDate.of(2026, 10, 31));
+        assertThat(r.current().packs()).isEqualTo(3);
+        assertThat(r.current().profit()).isEqualByComparingTo("1800");
+        assertThat(r.previous().packs()).isEqualTo(1);
+    }
+
+    @Test
+    void unknownBranchIs404() {
+        assertThatThrownBy(() -> service.summary(NOV1, NOV16, 999L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.packs(NOV1, NOV16, null, 999L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void branchWithoutSalesKeepsCostSections() {
+        long b = branch("JVG");
+        long empty = branch("Metán");
+        lot(1, 1, "2026-11-03", "400");
+        sell(LocalDate.of(2026, 11, 5), b, 1, 3);
+        assertThat(service.summary(NOV1, NOV16, empty).current().packs()).isZero();
+        var m = service.margin(NOV1, NOV16, empty);
+        assertThat(m.packs()).isEmpty();
+        assertThat(m.productions()).singleElement().satisfies(x -> {
+            assertThat(x.code()).isEqualTo("1 NOV 26");
+            assertThat(x.costPerPack()).isEqualByComparingTo("400");
+        });
+    }
+
+    @Test
+    void marginProductionsExcludeInitialLot() {
+        lot(1, 0, "2026-11-02", "400");
+        lot(2, 1, "2026-11-03", "500");
+        assertThat(service.margin(NOV1, NOV16, null).productions()).extracting(PackMargins.ProductionCost::productionId)
+                .containsExactly(2L);
+    }
+
+    @Test
+    void costDriversWithoutPreviousProductionAreEmpty() {
+        lot(1, 1, "2026-11-03", "400");
+        var d = service.costDrivers(1, pack);
+        assertThat(d.previousProductionId()).isNull();
+        assertThat(d.drivers()).isEmpty();
+    }
+
+    @Test
+    void costDriversCompareWithPreviousLotOfThatPack() {
+        lot(1, 1, "2026-10-03", "400");
+        lot(2, 2, "2026-11-03", "500");
+        var d = service.costDrivers(2, pack);
+        assertThat(d.previousCode()).isEqualTo("1 NOV 26");
+        assertThat(d.totalAfter().subtract(d.totalBefore())).isEqualByComparingTo("100");
+        assertThat(d.drivers()).singleElement().satisfies(x -> assertThat(x.supply()).isEqualTo("Harina"));
+    }
+
+    @Test
+    void costDriversRequirePackInProduction() {
+        lot(1, 1, "2026-11-03", "400");
+        assertThatThrownBy(() -> service.costDrivers(1, null)).isInstanceOf(ValidationException.class)
+                .extracting("field").isEqualTo("packId");
+        assertThatThrownBy(() -> service.costDrivers(1, 999L)).isInstanceOf(ValidationException.class)
+                .extracting("field").isEqualTo("packId");
+        assertThatThrownBy(() -> service.costDrivers(99, pack)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void priceChangesCarryImpactPerPack() {
+        lot(1, 1, "2026-11-03", "1");
+        supplies.addPrice(new SupplyPrice(null, 1L, LocalDate.of(2026, 10, 1), new BigDecimal("1")));
+        supplies.addPrice(new SupplyPrice(null, 1L, LocalDate.of(2026, 11, 10), new BigDecimal("1.5")));
+        var r = service.priceChanges(NOV1, NOV16);
+        assertThat(r.supplies()).singleElement().satisfies(x -> {
+            assertThat(x.supply()).isEqualTo("Harina");
+            assertThat(x.changePct()).isEqualByComparingTo("0.5");
+            assertThat(x.impactPerPack()).singleElement()
+                    .satisfies(i -> assertThat(i.amount()).isEqualByComparingTo("0.5"));
+        });
+    }
+
+    @Test
+    void eventsNameTheirSubjects() {
+        version("2026-09-05", dishA, dishA);
+        version("2026-11-05", dishB, dishA);
+        var e = service.events(NOV1, NOV16, null, null);
+        assertThat(e.events()).singleElement().satisfies(x -> {
+            assertThat(x.kind()).isEqualTo("composition");
+            assertThat(x.pack()).isEqualTo("Clásico");
+        });
+    }
 
     private final long pack = packs.save(new Pack(null, 1, "Clásico", true, null, null)).id();
     private final long dishA = dish("Milanesa");
@@ -49,7 +198,7 @@ class AnalysisServiceTest {
 
     @Test
     void defaultsAreTwoMonthsBackUntilToday() {
-        var r = service.packs(null, null, null);
+        var r = service.packs(null, null, null, null);
         assertThat(r.from()).isEqualTo(LocalDate.of(2026, 9, 1));
         assertThat(r.to()).isEqualTo(LocalDate.of(2026, 11, 16));
         assertThat(r.groupBy()).isEqualTo("month");
@@ -62,7 +211,7 @@ class AnalysisServiceTest {
         version("2026-08-01", dishA, dishA);
         sales.add(new Sale(null, LocalDate.of(2026, 10, 7), 3, null, SaleType.RETAIL, null, null, null, null, null,
                 List.of(new SaleLine(1L, pack, 2, new BigDecimal("10")))));
-        var r = service.packs(null, null, "month");
+        var r = service.packs(null, null, "month", null);
         assertThat(r.changes()).extracting(c -> c.validFrom())
                 .containsExactly(LocalDate.of(2026, 9, 5), LocalDate.of(2026, 10, 5));
         assertThat(r.rows()).singleElement().satisfies(row -> {
@@ -100,9 +249,26 @@ class AnalysisServiceTest {
     void unknownPackAndBranchShowADash() {
         sales.add(new Sale(null, LocalDate.of(2026, 10, 7), 77, null, SaleType.RETAIL, null, null, null, null, null,
                 List.of(new SaleLine(1L, 888, 1, BigDecimal.TEN))));
-        assertThat(service.packs(null, null, null).rows()).singleElement().satisfies(r -> {
+        assertThat(service.packs(null, null, null, null).rows()).singleElement().satisfies(r -> {
             assertThat(r.pack()).isEqualTo("—");
             assertThat(r.branch()).isEqualTo("—");
         });
+    }
+
+    @Test
+    void chargedPriceEventsFollowTheBranchFilter() {
+        long a = branch("JVG");
+        long b = branch("Metán");
+        lot(1, 1, "2026-09-03", "400");
+        sell(LocalDate.of(2026, 10, 5), a, 1, 1);
+        sales.add(new Sale(null, LocalDate.of(2026, 11, 5), b, null, SaleType.RETAIL, null, null, null, null, null,
+                List.of(new SaleLine(1, pack, 1, new BigDecimal("1500")))));
+        sell(LocalDate.of(2026, 11, 6), a, 1, 1);
+        LocalDate oct1 = LocalDate.of(2026, 10, 1);
+        assertThat(service.events(oct1, NOV16, null, null).events()).extracting(AnalysisEvents.Event::kind)
+                .contains("charged_price");
+        assertThat(service.events(oct1, NOV16, null, a).events()).extracting(AnalysisEvents.Event::kind)
+                .doesNotContain("charged_price");
+        assertThatThrownBy(() -> service.events(oct1, NOV16, null, 999L)).isInstanceOf(ResourceNotFoundException.class);
     }
 }

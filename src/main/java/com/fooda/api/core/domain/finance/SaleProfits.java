@@ -43,21 +43,29 @@ public final class SaleProfits {
     }
 
     public BigDecimal of(Sale sale) {
+        return sale.lines().stream().map(l -> ofLine(sale, l)).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public BigDecimal ofLine(Sale sale, SaleLine line) {
         Branch branch = branches.get(sale.branchId());
         BigDecimal shipping = branch == null ? BigDecimal.ZERO
                 : SaleRules.shippingPerPack(branch, settings.packPrice());
-        return sale.lines().stream().map(l -> SaleRules.lineProfit(l, sale, actualCost(l), shipping))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return SaleRules.lineProfit(line, sale, lotCost(line.productionId(), line.packId()), shipping);
     }
 
-    private BigDecimal actualCost(SaleLine l) {
-        Production p = lots.get(l.productionId());
+    /** Costo real por pack del lote más los gastos fijos de su mes; lote desconocido → 0. */
+    public BigDecimal lotCost(long productionId, long packId) {
+        Production p = lots.get(productionId);
         if (p == null) {
             return BigDecimal.ZERO;
         }
+        return ProductionRules.packCost(p, packId, live).actual().add(overhead(p));
+    }
+
+    /** Gastos fijos por pack del mes del lote (cierre o provisorio), memorizado por mes. */
+    public BigDecimal overhead(Production p) {
         YearMonth month = YearMonth.from(p.closedOn() != null ? p.closedOn() : p.start());
-        BigDecimal overhead = overheads.computeIfAbsent(month, m -> Finance.applicable(m,
+        return overheads.computeIfAbsent(month, m -> Finance.applicable(m,
                 closes.apply(m), expenses, productions, settings).value());
-        return ProductionRules.packCost(p, l.packId(), live).actual().add(overhead);
     }
 }

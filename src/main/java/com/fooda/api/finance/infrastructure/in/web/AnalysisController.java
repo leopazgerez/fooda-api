@@ -1,6 +1,11 @@
 package com.fooda.api.finance.infrastructure.in.web;
 
+import com.fooda.api.finance.application.port.in.AnalysisEvents;
+import com.fooda.api.finance.application.port.in.AnalysisSummary;
 import com.fooda.api.finance.application.port.in.AnalysisUseCase;
+import com.fooda.api.finance.application.port.in.CostDrivers;
+import com.fooda.api.finance.application.port.in.PackMargins;
+import com.fooda.api.finance.application.port.in.PriceChanges;
 import com.fooda.api.finance.application.port.in.PackAnalysis;
 import com.fooda.api.finance.application.port.in.VersionAt;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,8 +31,47 @@ public class AnalysisController {
     @PreAuthorize("hasAuthority('FINANCE_READ')")
     public PackAnalysis packs(@RequestParam(required = false) LocalDate from,
                               @RequestParam(required = false) LocalDate to,
-                              @RequestParam(required = false) String groupBy) {
-        return analysis.packs(from, to, groupBy);
+                              @RequestParam(required = false) String groupBy,
+                              @RequestParam(required = false) Long branchId) {
+        return analysis.packs(from, to, groupBy, branchId);
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('FINANCE_READ')")
+    public AnalysisSummary summary(@RequestParam(required = false) LocalDate from,
+                                   @RequestParam(required = false) LocalDate to,
+                                   @RequestParam(required = false) Long branchId) {
+        return analysis.summary(from, to, branchId);
+    }
+
+    @GetMapping("/packs/margin")
+    @PreAuthorize("hasAuthority('FINANCE_READ')")
+    public PackMargins margin(@RequestParam(required = false) LocalDate from,
+                              @RequestParam(required = false) LocalDate to,
+                              @RequestParam(required = false) Long branchId) {
+        return analysis.margin(from, to, branchId);
+    }
+
+    @GetMapping("/events")
+    @PreAuthorize("hasAuthority('FINANCE_READ')")
+    public AnalysisEvents events(@RequestParam(required = false) LocalDate from,
+                                 @RequestParam(required = false) LocalDate to,
+                                 @RequestParam(required = false) String groupBy,
+                                 @RequestParam(required = false) Long branchId) {
+        return analysis.events(from, to, groupBy, branchId);
+    }
+
+    @GetMapping("/productions/{id}/cost-drivers")
+    @PreAuthorize("hasAuthority('FINANCE_READ')")
+    public CostDrivers costDrivers(@PathVariable long id, @RequestParam(required = false) Long packId) {
+        return analysis.costDrivers(id, packId);
+    }
+
+    @GetMapping("/supplies/price-changes")
+    @PreAuthorize("hasAuthority('FINANCE_READ')")
+    public PriceChanges priceChanges(@RequestParam(required = false) LocalDate from,
+                                     @RequestParam(required = false) LocalDate to) {
+        return analysis.priceChanges(from, to);
     }
 
     @GetMapping("/packs/{id}/version-at")

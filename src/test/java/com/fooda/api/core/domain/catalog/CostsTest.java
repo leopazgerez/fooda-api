@@ -193,4 +193,32 @@ class CostsTest {
         assertThat(c.oil()).isEqualByComparingTo("0");
         assertThat(c.packaging()).isEqualByComparingTo("0");
     }
+
+    @Test
+    void quantitiesTimesCostsEqualPackCostDirect() {
+        Supply tray = new Supply(40L, "Bandeja", Unit.U, 1, null, new BigDecimal("100"), null, PackagingType.TRAY,
+                null, true, null);
+        Supply sticker = new Supply(41L, "Sticker", Unit.U, 1, null, new BigDecimal("50"), null,
+                PackagingType.STICKER, null, true, null);
+        Map<Long, Supply> all = new LinkedHashMap<>(supplies);
+        all.put(40L, tray);
+        all.put(41L, sticker);
+        Map<Long, BigDecimal> c = new java.util.HashMap<>(costs);
+        c.put(40L, new BigDecimal("7.5"));
+        c.put(41L, new BigDecimal("3"));
+        List<MenuSlot> menus = List.of(new MenuSlot(1, 1), new MenuSlot(4, 4));
+        Map<Long, Dish> dishes = Map.of(1L, ravioles, 4L, canelones);
+        Settings st = settingsWithOil(19L);
+
+        Map<Long, BigDecimal> q = Costs.quantitiesPerPack(menus, dishes, all, st, all.values());
+        BigDecimal sum = q.entrySet().stream().map(e -> e.getValue().multiply(c.getOrDefault(e.getKey(), BigDecimal.ZERO)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        PackCost expected = Costs.packCost(menus, dishes, c, all, st, Costs.packagingCosts(all.values(), c));
+        assertThat(sum).isEqualByComparingTo(expected.direct());
+        assertThat(q).containsKey(31L).doesNotContainKeys(11L, 12L); // compuesto bajo su propio id
+        assertThat(q.get(40L)).isEqualByComparingTo("5");
+        assertThat(q.get(41L)).isEqualByComparingTo("1");
+        assertThat(q.get(19L)).isEqualByComparingTo("20");
+    }
 }

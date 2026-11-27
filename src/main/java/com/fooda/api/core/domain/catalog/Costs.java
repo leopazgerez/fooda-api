@@ -107,4 +107,32 @@ public final class Costs {
                 .add(BigDecimal.valueOf(settings.stickersPerPack()).multiply(packaging.sticker()));
         return new PackCost(recipes, oil, pack, recipes.add(oil).add(pack));
     }
+
+    /**
+     * Cantidad en unidad base por pack de cada insumo: recetas de los menús, aceite y envases. Σ cantidad × costo da
+     * {@link #packCost}{@code .direct()}; un compuesto queda bajo su propio id.
+     */
+    public static Map<Long, BigDecimal> quantitiesPerPack(List<MenuSlot> menus, Map<Long, Dish> dishes,
+                                                          Map<Long, Supply> supplies, Settings settings,
+                                                          Collection<Supply> packagingSupplies) {
+        Map<Long, BigDecimal> q = new HashMap<>();
+        for (MenuSlot m : menus) {
+            Dish d = dishes.get(m.dishId());
+            if (d == null) {
+                continue;
+            }
+            for (RecipeLine l : d.recipe()) {
+                q.merge(l.supplyId(), l.portions().multiply(toBase(supplies.get(l.supplyId()), l.quantity(), l.unit())),
+                        BigDecimal::add);
+            }
+        }
+        if (settings.oilSupplyId() != null && settings.oilMlPerPack() != null) {
+            q.merge(settings.oilSupplyId(), settings.oilMlPerPack(), BigDecimal::add);
+        }
+        packagingSupplies.stream().filter(s -> s.packagingType() == PackagingType.TRAY).findFirst()
+                .ifPresent(s -> q.merge(s.id(), BigDecimal.valueOf(settings.traysPerPack()), BigDecimal::add));
+        packagingSupplies.stream().filter(s -> s.packagingType() == PackagingType.STICKER).findFirst()
+                .ifPresent(s -> q.merge(s.id(), BigDecimal.valueOf(settings.stickersPerPack()), BigDecimal::add));
+        return q;
+    }
 }

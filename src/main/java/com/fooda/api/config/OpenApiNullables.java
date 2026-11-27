@@ -56,6 +56,20 @@ public class OpenApiNullables {
             "SaleResponse.notes",            // optional free text
             "SaleResponse.reason",           // only for internal-use sales
             "Supplier.purchaseDay",          // optional: a supplier may have no fixed purchase day
+            "AnalysisEvent.packId",        // only for the event kinds about a pack
+            "AnalysisEvent.pack",          // only for the event kinds about a pack
+            "AnalysisEvent.dishId",        // only for the event kinds about a recipe
+            "AnalysisEvent.dish",          // only for the event kinds about a recipe
+            "AnalysisEvent.supplyId",      // only for the event kinds about a supply price
+            "AnalysisEvent.supply",        // only for the event kinds about a supply price
+            "AnalysisEvent.productionId",  // only for the event kinds about a production
+            "AnalysisEvent.production",    // only for the event kinds about a production
+            "AnalysisEvent.versionId",     // only for the event kinds about a composition
+            "AnalysisEvent.before",        // only for the event kinds about a price
+            "AnalysisEvent.after",         // only for the event kinds about a price
+            "CostDrivers.previousProductionId", // null when no earlier closed production has the pack
+            "CostDrivers.previousCode",      // same: first production of the pack
+            "CostDrivers.totalBefore",       // same: first production of the pack
             "DashboardResponse.payback");    // null when there is no closed production to measure
 
     @Bean
