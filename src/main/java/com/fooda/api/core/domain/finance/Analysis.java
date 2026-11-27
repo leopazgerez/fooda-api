@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -152,27 +153,17 @@ public final class Analysis {
 
     /** Cantidad base por pack de cada insumo según la foto de la producción (vacío si el pack no está). */
     public static Map<Long, BigDecimal> quantities(Production p, long packId, List<Supply> live) {
+        List<Supply> supplies = ProductionRules.suppliesOf(p, live);
+        return quantities(p, packId, supplies, ProductionRules.byId(supplies));
+    }
+
+    private static Map<Long, BigDecimal> quantities(Production p, long packId, List<Supply> supplies,
+                                                    Map<Long, Supply> byId) {
         SnapshotPack sp = p.snapshotPack(packId).orElse(null);
         if (sp == null) {
             return Map.of();
         }
-        List<Supply> supplies = ProductionRules.suppliesOf(p, live);
-        Map<Long, Supply> byId = new HashMap<>();
-        supplies.forEach(s -> byId.put(s.id(), s));
         return Costs.quantitiesPerPack(sp.menus(), p.snapshot().dishes(), byId, p.snapshot().settings(), supplies);
-    }
-
-    /** {@link #quantities} con cada compuesto repartido en sus partes, como en la lista de compras. */
-    public static Map<Long, BigDecimal> partQuantities(Production p, long packId, List<Supply> live) {
-        Map<Long, Supply> byId = new HashMap<>();
-        ProductionRules.suppliesOf(p, live).forEach(s -> byId.put(s.id(), s));
-        Map<Long, BigDecimal> out = new HashMap<>();
-        quantities(p, packId, live).forEach((id, q) -> {
-            Supply s = byId.get(id);
-            (s == null ? Map.of(id, q) : ProductionRules.expand(s, q, byId, p.snapshot().costs()))
-                    .forEach((part, pq) -> out.merge(part, pq, BigDecimal::add));
-        });
-        return out;
     }
 
     private static Map<Long, BigDecimal> actualCosts(Production p) {
@@ -249,19 +240,20 @@ public final class Analysis {
         return out;
     }
 
-    public record Event(LocalDate date, String kind, Long packId, Long dishId, Long supplyId, Long productionId,
+    public record Event(LocalDate date, EventKind kind, Long packId, Long dishId, Long supplyId, Long productionId,
                         Long versionId, BigDecimal before, BigDecimal after) {
     }
 
     /** Lo que pudo mover a los packs en el rango, por fecha desc. Ver spec §5.5 y plan Task 2. */
-    public static List<Event> events(List<PackVersion> versions, List<Production> closed, List<Row> rows,
-                                     List<SupplyPrice> prices, BigDecimal alert, LocalDate from, LocalDate to) {
+    public static List<Event> events(List<PackVersion> versions, List<Production> closed, List<Sale> sales,
+                                     GroupBy g, List<SupplyPrice> prices, BigDecimal alert, LocalDate from,
+                                     LocalDate to) {
         List<Event> out = new ArrayList<>();
         Predicate<LocalDate> in = d -> !d.isBefore(from) && !d.isAfter(to);
         versions.stream().collect(Collectors.groupingBy(PackVersion::packId)).forEach((pack, vs) ->
                 vs.stream().sorted(PackVersions.BY_VALIDITY).skip(1)
                         .filter(v -> in.test(v.validFrom()))
-                        .forEach(v -> out.add(new Event(v.validFrom(), "composition", pack, null, null, null, v.id(),
+                        .forEach(v -> out.add(new Event(v.validFrom(), EventKind.COMPOSITION, pack, null, null, null, v.id(),
                                 null, null))));
         List<Production> lots = closed.stream().filter(p -> !p.isInitial() && p.snapshot() != null)
                 .sorted(Comparator.comparing(Production::closedOn).thenComparing(Production::id)).toList();
@@ -278,20 +270,22 @@ public final class Analysis {
                     // un evento por pack de esa producción que lleva el plato
                     b.snapshot().packs().stream()
                             .filter(sp -> sp.menus().stream().anyMatch(m -> m.dishId() == e.getKey()))
-                            .forEach(sp -> out.add(new Event(day, "recipe", sp.packId(), e.getKey(), null, b.id(),
+                            .forEach(sp -> out.add(new Event(day, EventKind.RECIPE, sp.packId(), e.getKey(), null, b.id(),
                                     null, null, null)));
                 }
             }
             BigDecimal p0 = a.snapshot().settings() == null ? null : a.snapshot().settings().packPrice();
             BigDecimal p1 = b.snapshot().settings() == null ? null : b.snapshot().settings().packPrice();
             if (p0 != null && p1 != null && p0.compareTo(p1) != 0) {
-                out.add(new Event(day, "pack_price", null, null, null, b.id(), null, p0, p1));
+                out.add(new Event(day, EventKind.PACK_PRICE, null, null, null, b.id(), null, p0, p1));
             }
         }
         record Charged(String period, BigDecimal price) {
         }
+        // one period early, so the first period in range has one to compare with
+        String firstPeriod = period(from, g);
         Map<Long, Map<String, BigDecimal[]>> byPack = new TreeMap<>();
-        for (Row r : rows) {
+        for (Row r : rows(sales, lookback(from, g), to, g)) {
             byPack.computeIfAbsent(r.packId(), k -> new TreeMap<>()).merge(r.period(),
                     new BigDecimal[]{BigDecimal.valueOf(r.quantity()), r.amount()},
                     (x, y) -> new BigDecimal[]{x[0].add(y[0]), x[1].add(y[1])});
@@ -303,13 +297,10 @@ public final class Analysis {
                     continue;
                 }
                 Charged cur = new Charged(e.getKey(), ratio(e.getValue()[1], e.getValue()[0]));
-                // rows can start a period early (lookback) so the first period in range has one to compare with
-                boolean inRange = cur.period().compareTo(
-                        period(from, cur.period().length() == 7 ? GroupBy.MONTH : GroupBy.WEEK)) >= 0;
-                if (inRange && prev != null && prev.price().signum() > 0
+                if (cur.period().compareTo(firstPeriod) >= 0 && prev != null && prev.price().signum() > 0
                         && ratio(cur.price(), prev.price()).subtract(BigDecimal.ONE).abs()
                         .compareTo(CHARGED_PRICE_STEP) >= 0) {
-                    out.add(new Event(periodStart(cur.period()), "charged_price", pack, null, null, null, null,
+                    out.add(new Event(periodStart(cur.period()), EventKind.CHARGED_PRICE, pack, null, null, null, null,
                             prev.price(), cur.price()));
                 }
                 prev = cur;
@@ -323,7 +314,7 @@ public final class Analysis {
                 SupplyPrice b = sorted.get(i);
                 if (in.test(b.date()) && a.packagePrice().signum() > 0 && ratio(b.packagePrice(), a.packagePrice())
                         .subtract(BigDecimal.ONE).abs().compareTo(threshold) >= 0) {
-                    out.add(new Event(b.date(), "supply_price", null, null, supply, null, null, a.packagePrice(),
+                    out.add(new Event(b.date(), EventKind.SUPPLY_PRICE, null, null, supply, null, null, a.packagePrice(),
                             b.packagePrice()));
                 }
             }
@@ -342,8 +333,8 @@ public final class Analysis {
         return k;
     }
 
-    /** Inicio del período anterior al que contiene {@code from}: desde ahí se arman las filas para {@link #events}. */
-    public static LocalDate lookback(LocalDate from, GroupBy g) {
+    /** Inicio del período anterior al que contiene {@code from}. */
+    private static LocalDate lookback(LocalDate from, GroupBy g) {
         LocalDate first = periodStart(period(from, g));
         return g == GroupBy.MONTH ? first.minusMonths(1) : first.minusWeeks(1);
     }
@@ -353,6 +344,44 @@ public final class Analysis {
     }
 
     public record PriceChange(long supplyId, BigDecimal firstPrice, BigDecimal lastPrice, BigDecimal changePct) {
+    }
+
+    /**
+     * supplyId → packId → cuánto mueve cada cambio el costo por pack de {@code last}: Δ precio / contenido × cantidad,
+     * ambos de los insumos congelados; un compuesto se reparte en sus partes como en la lista de compras.
+     */
+    public static Map<Long, Map<Long, BigDecimal>> impactPerPack(List<PriceChange> changes, Production last,
+                                                                 List<Supply> live) {
+        List<Supply> supplies = ProductionRules.suppliesOf(last, live);
+        Map<Long, Supply> byId = ProductionRules.byId(supplies);
+        Map<Long, Map<Long, BigDecimal>> partsByPack = new LinkedHashMap<>();
+        for (SnapshotPack sp : last.snapshot().packs()) {
+            Map<Long, BigDecimal> parts = new HashMap<>();
+            quantities(last, sp.packId(), supplies, byId).forEach((id, q) -> {
+                if (byId.containsKey(id)) {
+                    ProductionRules.expand(byId.get(id), q, byId, last.snapshot().costs())
+                            .forEach((part, pq) -> parts.merge(part, pq, BigDecimal::add));
+                }
+            });
+            partsByPack.put(sp.packId(), parts);
+        }
+        Map<Long, Map<Long, BigDecimal>> out = new HashMap<>();
+        for (PriceChange c : changes) {
+            Supply s = byId.get(c.supplyId());
+            if (s == null || s.content() == null || s.content().signum() <= 0) {
+                continue;
+            }
+            BigDecimal perUnit = c.lastPrice().subtract(c.firstPrice()).divide(s.content(), Decimals.MC);
+            Map<Long, BigDecimal> perPack = new LinkedHashMap<>();
+            partsByPack.forEach((pack, parts) -> {
+                BigDecimal q = parts.getOrDefault(c.supplyId(), BigDecimal.ZERO);
+                if (q.signum() > 0) {
+                    perPack.put(pack, q.multiply(perUnit));
+                }
+            });
+            out.put(c.supplyId(), perPack);
+        }
+        return out;
     }
 
     /** Insumos con precio en el rango: último del rango contra el último anterior (o el primero del rango). */

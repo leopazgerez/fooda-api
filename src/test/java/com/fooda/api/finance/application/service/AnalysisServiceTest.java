@@ -5,6 +5,7 @@ import com.fooda.api.catalog.fakes.InMemoryDishRepository;
 import com.fooda.api.catalog.fakes.InMemoryPackRepository;
 import com.fooda.api.catalog.fakes.InMemorySettingsRepository;
 import com.fooda.api.catalog.fakes.InMemorySupplyRepository;
+import com.fooda.api.core.domain.finance.EventKindLabel;
 import com.fooda.api.core.domain.finance.MonthClose;
 import com.fooda.api.core.domain.production.Production;
 import com.fooda.api.core.domain.production.ProductionLine;
@@ -51,6 +52,7 @@ class AnalysisServiceTest {
     private final InMemorySettingsRepository settings = new InMemorySettingsRepository();
     private final AnalysisService service = new AnalysisService(sales, packs, dishes, branches, productions, supplies,
             expenses, closes, settings,
+            () -> List.of(new EventKindLabel("recipe", "Cambio de receta", "Un plato cambió de receta")),
             new BusinessCalendar(Clock.fixed(Instant.parse("2026-11-16T15:00:00Z"), ZoneOffset.UTC)));
 
     {
@@ -229,6 +231,11 @@ class AnalysisServiceTest {
             assertThat(x.before()).isEqualByComparingTo("1000");
             assertThat(x.after()).isEqualByComparingTo("1300");
         });
+    }
+
+    @Test
+    void eventKindsComeFromTheirTable() {
+        assertThat(service.eventKinds()).extracting(EventKindLabel::name).containsExactly("Cambio de receta");
     }
 
     @Test

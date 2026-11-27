@@ -4,6 +4,7 @@ import com.fooda.api.config.SecurityConfig;
 import com.fooda.api.config.TimeConfig;
 import com.fooda.api.core.domain.catalog.MenuSlot;
 import com.fooda.api.core.domain.catalog.PackVersion;
+import com.fooda.api.core.domain.finance.EventKindLabel;
 import com.fooda.api.finance.application.port.in.AnalysisEvents;
 import com.fooda.api.finance.application.port.in.AnalysisSummary;
 import com.fooda.api.finance.application.port.in.AnalysisUseCase;
@@ -70,6 +71,16 @@ class AnalysisControllerTest {
                 .andExpect(jsonPath("$.version.menus[0].dishId").value(1))
                 .andExpect(jsonPath("$.menus[0].dish").value("Tarta"))
                 .andExpect(jsonPath("$.previous").doesNotExist());
+    }
+
+    @Test
+    void eventKindsNeedFinanceRead() throws Exception {
+        given(analysis.eventKinds()).willReturn(List.of(
+                new EventKindLabel("recipe", "Cambio de receta", "Un plato del pack cambió de receta")));
+        mvc.perform(get("/api/analysis/event-kinds").with(as("SALES_READ"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/analysis/event-kinds").with(as("FINANCE_READ"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].code").value("recipe"))
+                .andExpect(jsonPath("$[0].name").value("Cambio de receta"));
     }
 
     @Test

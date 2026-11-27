@@ -223,7 +223,7 @@ public final class ProductionRules {
         return costs.getOrDefault(s.id(), BigDecimal.ZERO);
     }
 
-    private static Map<Long, Supply> byId(List<Supply> supplies) {
+    public static Map<Long, Supply> byId(List<Supply> supplies) {
         Map<Long, Supply> out = new HashMap<>();
         supplies.forEach(s -> out.putIfAbsent(s.id(), s));
         return out;

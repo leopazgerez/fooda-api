@@ -1,5 +1,6 @@
 package com.fooda.api.finance.infrastructure.in.web;
 
+import com.fooda.api.core.domain.finance.EventKindLabel;
 import com.fooda.api.finance.application.port.in.AnalysisEvents;
 import com.fooda.api.finance.application.port.in.AnalysisSummary;
 import com.fooda.api.finance.application.port.in.AnalysisUseCase;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/analysis")
@@ -34,6 +36,12 @@ public class AnalysisController {
                               @RequestParam(required = false) String groupBy,
                               @RequestParam(required = false) Long branchId) {
         return analysis.packs(from, to, groupBy, branchId);
+    }
+
+    @GetMapping("/event-kinds")
+    @PreAuthorize("hasAuthority('FINANCE_READ')")
+    public List<EventKindLabel> eventKinds() {
+        return analysis.eventKinds();
     }
 
     @GetMapping("/summary")

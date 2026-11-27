@@ -112,14 +112,15 @@ class AnalysisInsightsTest {
     void eventsDetectRecipeAndPackPriceChanges() {
         Production a = lot(1, LocalDate.of(2026, 11, 2), "10", "100", "9000");
         Production b = lot(2, LocalDate.of(2026, 11, 20), "10", "120", "9500");
-        var e = Analysis.events(List.of(), List.of(b, a), List.of(), List.of(), new BigDecimal("0.15"), NOV1, NOV30);
+        var e = Analysis.events(List.of(), List.of(b, a), List.of(), Analysis.GroupBy.MONTH, List.of(),
+                new BigDecimal("0.15"), NOV1, NOV30);
         assertThat(e).anySatisfy(x -> {
-            assertThat(x.kind()).isEqualTo("recipe");
+            assertThat(x.kind()).isEqualTo(EventKind.RECIPE);
             assertThat(x.dishId()).isEqualTo(1L);
             assertThat(x.productionId()).isEqualTo(2L);
         });
         assertThat(e).anySatisfy(x -> {
-            assertThat(x.kind()).isEqualTo("pack_price");
+            assertThat(x.kind()).isEqualTo(EventKind.PACK_PRICE);
             assertThat(x.before()).isEqualByComparingTo("9000");
             assertThat(x.after()).isEqualByComparingTo("9500");
         });
@@ -129,9 +130,9 @@ class AnalysisInsightsTest {
     void eventsIncludeCompositionSkippingFirstVersion() {
         var v = List.of(new PackVersion(10L, PACK, LocalDate.of(2026, 9, 1), FIVE),
                 new PackVersion(11L, PACK, LocalDate.of(2026, 11, 5), FIVE));
-        var e = Analysis.events(v, List.of(), List.of(), List.of(), null, NOV1, NOV30);
+        var e = Analysis.events(v, List.of(), List.of(), Analysis.GroupBy.MONTH, List.of(), null, NOV1, NOV30);
         assertThat(e).singleElement().satisfies(x -> {
-            assertThat(x.kind()).isEqualTo("composition");
+            assertThat(x.kind()).isEqualTo(EventKind.COMPOSITION);
             assertThat(x.versionId()).isEqualTo(11L);
         });
     }
@@ -142,9 +143,10 @@ class AnalysisInsightsTest {
                 new SupplyPrice(2L, 1, LocalDate.of(2026, 11, 3), new BigDecimal("800")),
                 new SupplyPrice(3L, 2, LocalDate.of(2026, 10, 1), new BigDecimal("1000")),
                 new SupplyPrice(4L, 2, LocalDate.of(2026, 11, 3), new BigDecimal("1100")));
-        var e = Analysis.events(List.of(), List.of(), List.of(), prices, new BigDecimal("0.15"), NOV1, NOV30);
+        var e = Analysis.events(List.of(), List.of(), List.of(), Analysis.GroupBy.MONTH, prices,
+                new BigDecimal("0.15"), NOV1, NOV30);
         assertThat(e).singleElement().satisfies(x -> {
-            assertThat(x.kind()).isEqualTo("supply_price");
+            assertThat(x.kind()).isEqualTo(EventKind.SUPPLY_PRICE);
             assertThat(x.supplyId()).isEqualTo(1L);
             assertThat(x.after()).isEqualByComparingTo("800");
         });
@@ -152,15 +154,16 @@ class AnalysisInsightsTest {
 
     @Test
     void chargedPriceEventNeedsOnePercent() {
-        var rows = List.of(new Analysis.Row("2026-10", PACK, 1, 2, new BigDecimal("2000")),
-                new Analysis.Row("2026-11", PACK, 1, 1, new BigDecimal("1005")),
-                new Analysis.Row("2026-11", PACK, 2, 1, new BigDecimal("1005")));
-        assertThat(Analysis.events(List.of(), List.of(), rows, List.of(), null, LocalDate.of(2026, 10, 1), NOV30))
-                .isEmpty();
-        var up = List.of(rows.get(0), new Analysis.Row("2026-11", PACK, 1, 1, new BigDecimal("1100")));
-        assertThat(Analysis.events(List.of(), List.of(), up, List.of(), null, LocalDate.of(2026, 10, 1), NOV30))
+        Sale oct = sale(LocalDate.of(2026, 10, 5), 1, SaleType.RETAIL, line(1, 2, "1000"));
+        var sales = List.of(oct, sale(LocalDate.of(2026, 11, 5), 1, SaleType.RETAIL, line(1, 1, "1005")),
+                sale(LocalDate.of(2026, 11, 6), 2, SaleType.RETAIL, line(1, 1, "1005")));
+        assertThat(Analysis.events(List.of(), List.of(), sales, Analysis.GroupBy.MONTH, List.of(), null,
+                LocalDate.of(2026, 10, 1), NOV30)).isEmpty();
+        var up = List.of(oct, sale(LocalDate.of(2026, 11, 5), 1, SaleType.RETAIL, line(1, 1, "1100")));
+        assertThat(Analysis.events(List.of(), List.of(), up, Analysis.GroupBy.MONTH, List.of(), null,
+                LocalDate.of(2026, 10, 1), NOV30))
                 .singleElement().satisfies(x -> {
-                    assertThat(x.kind()).isEqualTo("charged_price");
+                    assertThat(x.kind()).isEqualTo(EventKind.CHARGED_PRICE);
                     assertThat(x.date()).isEqualTo(NOV1);
                     assertThat(x.before()).isEqualByComparingTo("1000");
                     assertThat(x.after()).isEqualByComparingTo("1100");
@@ -191,9 +194,10 @@ class AnalysisInsightsTest {
     void recipeEventsUseClosingDateAndNameThePack() {
         Production a = lot(1, LocalDate.of(2026, 10, 10), "10", "100", "1000");
         Production b = lotStartedEarlier(2, LocalDate.of(2026, 10, 28), LocalDate.of(2026, 11, 3), "120");
-        var e = Analysis.events(List.of(), List.of(a, b), List.of(), List.of(), null, NOV1, NOV30);
+        var e = Analysis.events(List.of(), List.of(a, b), List.of(), Analysis.GroupBy.MONTH, List.of(), null,
+                NOV1, NOV30);
         assertThat(e).singleElement().satisfies(x -> {
-            assertThat(x.kind()).isEqualTo("recipe");
+            assertThat(x.kind()).isEqualTo(EventKind.RECIPE);
             assertThat(x.date()).isEqualTo(LocalDate.of(2026, 11, 3));
             assertThat(x.packId()).isEqualTo(PACK);
         });

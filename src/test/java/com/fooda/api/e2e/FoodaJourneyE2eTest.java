@@ -366,6 +366,13 @@ class FoodaJourneyE2eTest extends E2eTest {
                 .get("current").get("packs").asInt()).isGreaterThanOrEqualTo(0);
         assertThat(ok(admin.get("/api/analysis/packs/margin?" + range), 200).get("productions").isArray()).isTrue();
         assertThat(ok(admin.get("/api/analysis/events?" + range), 200).get("events").isArray()).isTrue();
+        assertThat(ok(admin.get("/api/analysis/event-kinds"), 200)).hasSize(5);
+        // listas de valores: solo se editan nombre, orden y activo
+        assertThat(ok(admin.get("/api/lookups/payment-methods"), 200)).hasSize(5);
+        JsonNode cash = ok(admin.get("/api/lookups/payment-methods/cash"), 200);
+        assertThat(ok(admin.patch("/api/lookups/payment-methods/cash", Map.of("name", "Contado",
+                "version", cash.get("version").asLong())), 200).get("name").asText()).isEqualTo("Contado");
+        ok(admin.patch("/api/lookups/payment-methods/cash", Map.of("name", cash.get("name").asText())), 200);
         assertThat(ok(admin.get("/api/analysis/productions/" + ids.production + "/cost-drivers?packId=" + ids.c.pack()),
                 200).get("code").asText()).isNotBlank();
         assertThat(ok(admin.get("/api/analysis/supplies/price-changes?" + range), 200).get("supplies").isArray())

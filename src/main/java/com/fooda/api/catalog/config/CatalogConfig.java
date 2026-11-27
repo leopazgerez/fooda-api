@@ -3,6 +3,7 @@ package com.fooda.api.catalog.config;
 import com.fooda.api.catalog.application.service.BranchService;
 import com.fooda.api.catalog.application.service.DishService;
 import com.fooda.api.catalog.application.service.PackService;
+import com.fooda.api.catalog.application.service.LookupService;
 import com.fooda.api.catalog.application.service.ReserveFundService;
 import com.fooda.api.catalog.application.service.SettingsService;
 import com.fooda.api.catalog.application.service.SupplierService;
@@ -12,6 +13,7 @@ import com.fooda.api.core.application.port.out.DishRepository;
 import com.fooda.api.core.application.port.out.PackRepository;
 import com.fooda.api.core.application.port.out.ProductionRepository;
 import com.fooda.api.core.application.port.out.PurchaseRepository;
+import com.fooda.api.core.application.port.out.LookupRepository;
 import com.fooda.api.core.application.port.out.ReserveFundRepository;
 import com.fooda.api.core.application.port.out.SettingsRepository;
 import com.fooda.api.core.application.port.out.StockLock;
@@ -76,6 +78,11 @@ public class CatalogConfig {
     @Bean
     ReserveFundService reserveFundService(ReserveFundRepository funds, Transactions tx) {
         return new ReserveFundService(funds, tx);
+    }
+
+    @Bean
+    LookupService lookupService(LookupRepository lookups, Transactions tx) {
+        return new LookupService(lookups, tx);
     }
 
     @Bean

@@ -2,6 +2,7 @@ package com.fooda.api.finance.config;
 
 import com.fooda.api.core.application.port.out.BranchRepository;
 import com.fooda.api.core.application.port.out.DishRepository;
+import com.fooda.api.core.application.port.out.EventKindRepository;
 import com.fooda.api.core.application.port.out.ExpenseRepository;
 import com.fooda.api.core.application.port.out.MonthCloseRepository;
 import com.fooda.api.core.application.port.out.PackRepository;
@@ -39,8 +40,8 @@ public class FinanceConfig {
                                     BranchRepository branches, ProductionRepository productions,
                                     SupplyRepository supplies, ExpenseRepository expenses,
                                     MonthCloseRepository monthCloses, SettingsRepository settings,
-                                    BusinessCalendar calendar) {
+                                    EventKindRepository eventKinds, BusinessCalendar calendar) {
         return new AnalysisService(sales, packs, dishes, branches, productions, supplies, expenses, monthCloses,
-                settings, calendar);
+                settings, eventKinds, calendar);
     }
 }
