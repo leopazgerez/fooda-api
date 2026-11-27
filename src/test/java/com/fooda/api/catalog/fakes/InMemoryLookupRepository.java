@@ -33,8 +33,8 @@ public class InMemoryLookupRepository implements LookupRepository {
     }
 
     @Override
-    public LookupItem update(LookupType type, LookupItem item) {
-        LookupItem saved = new LookupItem(item.code(), item.name(), item.sortOrder(), item.active(),
+    public LookupItem update(LookupType type, LookupItem item, long actorId) {
+        LookupItem saved = new LookupItem(item.id(), item.code(), item.name(), item.sortOrder(), item.active(),
                 item.version() + 1);
         put(type, saved);
         return saved;

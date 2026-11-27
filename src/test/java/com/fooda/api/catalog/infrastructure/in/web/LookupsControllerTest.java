@@ -36,20 +36,20 @@ class LookupsControllerTest {
     @MockitoBean UserRepository users;
 
     private static org.springframework.test.web.servlet.request.RequestPostProcessor as(String authority) {
-        return jwt().authorities(new SimpleGrantedAuthority(authority));
+        return jwt().jwt(j -> j.subject("5")).authorities(new SimpleGrantedAuthority(authority));
     }
 
     @Test
     void readNeedsCatalogReadAndReturnsTheRows() throws Exception {
-        given(lookups.list("units")).willReturn(List.of(new LookupItem("g", "Gramos", 1, true, 0L)));
-        given(lookups.get("units", "g")).willReturn(new LookupItem("g", "Gramos", 1, true, 0L));
+        given(lookups.list("units")).willReturn(List.of(new LookupItem(1L, "g", "Gramos", 1, true, 0L)));
+        given(lookups.get("units", "g")).willReturn(new LookupItem(1L, "g", "Gramos", 1, true, 0L));
         given(lookups.list("colors")).willThrow(new ResourceNotFoundException("Lista no encontrada"));
         mvc.perform(get("/api/lookups/units").with(as("SALES_READ"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/lookups/units").with(as("CATALOG_READ"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].code").value("g")).andExpect(jsonPath("$[0].name").value("Gramos"))
                 .andExpect(jsonPath("$[0].sortOrder").value(1)).andExpect(jsonPath("$[0].active").value(true));
         mvc.perform(get("/api/lookups/units/g").with(as("CATALOG_READ"))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(0));
+                .andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.id").value(1));
         mvc.perform(get("/api/lookups/colors").with(as("CATALOG_READ"))).andExpect(status().isNotFound());
     }
 
@@ -57,8 +57,8 @@ class LookupsControllerTest {
     void patchNeedsSettingsWriteAndPassesOnlyThePresentFields() throws Exception {
         given(lookups.update(eq("payment-methods"), eq("cash"), argThat(c -> c.name().present()
                 && "Contado".equals(c.name().value()) && !c.sortOrder().present() && !c.active().present()
-                && Long.valueOf(3).equals(c.version().value()))))
-                .willReturn(new LookupItem("cash", "Contado", 2, true, 4L));
+                && Long.valueOf(3).equals(c.version().value())), eq(5L)))
+                .willReturn(new LookupItem(2L, "cash", "Contado", 2, true, 4L));
         String body = "{\"name\":\"Contado\",\"version\":3}";
         mvc.perform(patch("/api/lookups/payment-methods/cash").with(as("CATALOG_WRITE"))
                 .contentType(APPLICATION_JSON).content(body)).andExpect(status().isForbidden());

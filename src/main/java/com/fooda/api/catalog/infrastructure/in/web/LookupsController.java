@@ -4,7 +4,10 @@ import com.fooda.api.catalog.application.port.in.LookupChanges;
 import com.fooda.api.catalog.application.port.in.LookupUseCase;
 import com.fooda.api.core.domain.catalog.LookupItem;
 import com.fooda.api.shared.infrastructure.in.web.PatchBody;
+import com.fooda.api.shared.infrastructure.in.web.Principals;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,11 +43,11 @@ public class LookupsController {
 
     @PatchMapping("/{code}")
     @PreAuthorize("hasAuthority('SETTINGS_WRITE')")
-    public LookupItem update(@PathVariable String type, @PathVariable String code,
+    public LookupItem update(@AuthenticationPrincipal Jwt jwt, @PathVariable String type, @PathVariable String code,
                              @RequestBody Map<String, Object> body) {
         var b = new PatchBody(body);
         return lookups.update(type, code, new LookupChanges(b.string("name"),
                 b.required(b.integer("sortOrder"), "sortOrder"), b.required(b.bool("active"), "active"),
-                b.required(b.id("version"), "version")));
+                b.required(b.id("version"), "version")), Principals.userId(jwt));
     }
 }

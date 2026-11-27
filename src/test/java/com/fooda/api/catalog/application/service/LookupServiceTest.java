@@ -19,8 +19,8 @@ class LookupServiceTest {
     private final LookupService service = new LookupService(repo, new DirectTransactions());
 
     {
-        repo.put(LookupType.PAYMENT_METHODS, new LookupItem("cash", "Efectivo", 2, true, 0L));
-        repo.put(LookupType.PAYMENT_METHODS, new LookupItem("transfer", "Transferencia", 1, true, 0L));
+        repo.put(LookupType.PAYMENT_METHODS, new LookupItem(2L, "cash", "Efectivo", 2, true, 0L));
+        repo.put(LookupType.PAYMENT_METHODS, new LookupItem(1L, "transfer", "Transferencia", 1, true, 0L));
     }
 
     private static LookupChanges changes(String name, Integer sortOrder, Boolean active) {
@@ -45,16 +45,16 @@ class LookupServiceTest {
 
     @Test
     void updateChangesOnlyLabelsAndKeepsTheRest() {
-        LookupItem u = service.update("payment-methods", "cash", changes("  Contado ", null, false));
-        assertThat(u).isEqualTo(new LookupItem("cash", "Contado", 2, false, 1L));
-        assertThat(service.update("payment-methods", "cash", changes(null, 9, null)).sortOrder()).isEqualTo(9);
+        LookupItem u = service.update("payment-methods", "cash", changes("  Contado ", null, false), 1L);
+        assertThat(u).isEqualTo(new LookupItem(2L, "cash", "Contado", 2, false, 1L));
+        assertThat(service.update("payment-methods", "cash", changes(null, 9, null), 1L).sortOrder()).isEqualTo(9);
     }
 
     @Test
     void nameIsRequiredAndShort() {
-        assertThatThrownBy(() -> service.update("payment-methods", "cash", changes(" ", null, null)))
+        assertThatThrownBy(() -> service.update("payment-methods", "cash", changes(" ", null, null), 1L))
                 .isInstanceOf(ValidationException.class).hasMessage("Completá nombre");
-        assertThatThrownBy(() -> service.update("payment-methods", "cash", changes("x".repeat(61), null, null)))
+        assertThatThrownBy(() -> service.update("payment-methods", "cash", changes("x".repeat(61), null, null), 1L))
                 .isInstanceOf(ValidationException.class).extracting("field", "message")
                 .containsExactly("name", "El nombre tiene hasta 60 caracteres");
     }

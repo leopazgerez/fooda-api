@@ -52,11 +52,23 @@ class LookupPersistenceAdapterTest {
     void updateBumpsTheVersionAndRejectsAStaleOne() {
         LookupItem cash = lookups.find(LookupType.PAYMENT_METHODS, "cash").orElseThrow();
         LookupItem saved = lookups.update(LookupType.PAYMENT_METHODS,
-                new LookupItem("cash", "Contado", 7, false, cash.version()));
-        assertThat(saved).isEqualTo(new LookupItem("cash", "Contado", 7, false, cash.version() + 1));
+                new LookupItem(cash.id(), "cash", "Contado", 7, false, cash.version()), 42L);
+        assertThat(saved).isEqualTo(new LookupItem(cash.id(), "cash", "Contado", 7, false, cash.version() + 1));
+        assertThat(jdbc.queryForObject("SELECT updated_by FROM payment_method WHERE code = 'cash'", Long.class))
+                .isEqualTo(42L);
         assertThatThrownBy(() -> lookups.update(LookupType.PAYMENT_METHODS,
-                new LookupItem("cash", "Otra vez", 7, false, cash.version())))
+                new LookupItem(cash.id(), "cash", "Otra vez", 7, false, cash.version()), 42L))
                 .isInstanceOf(OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void rowsHaveIdAndAuditColumnsAndSoftDeletedOnesAreHidden() {
+        assertThat(lookups.findAll(LookupType.UNITS)).allSatisfy(u -> assertThat(u.id()).isPositive());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM unit WHERE created_at IS NOT NULL"
+                + " AND updated_at IS NOT NULL AND created_by IS NULL AND deleted_at IS NULL", Long.class)).isEqualTo(3L);
+        jdbc.update("UPDATE unit SET deleted_at = now(), deleted_by = 1 WHERE code = 'ml'");
+        assertThat(codes(LookupType.UNITS)).containsExactly("g", "u");
+        assertThat(lookups.find(LookupType.UNITS, "ml")).isEmpty();
     }
 
     @Test

@@ -35,11 +35,12 @@ public class LookupService implements LookupUseCase {
     }
 
     @Override
-    public LookupItem update(String type, String code, LookupChanges c) {
+    public LookupItem update(String type, String code, LookupChanges c, long actorId) {
         return tx.get(() -> {
             LookupItem l = get(type, code);
-            return lookups.update(type(type), new LookupItem(l.code(), c.name().or(l.name()),
-                    c.sortOrder().or(l.sortOrder()), c.active().or(l.active()), c.version().or(l.version())));
+            LookupItem changed = new LookupItem(l.id(), l.code(), c.name().or(l.name()),
+                    c.sortOrder().or(l.sortOrder()), c.active().or(l.active()), c.version().or(l.version()));
+            return lookups.update(type(type), changed, actorId);
         });
     }
 }

@@ -4,7 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 
-interface EventKindJpaRepository extends JpaRepository<EventKindJpaEntity, String> {
+interface EventKindJpaRepository extends JpaRepository<EventKindJpaEntity, Long> {
 
     List<EventKindJpaEntity> findAllByOrderBySortOrder();
 }

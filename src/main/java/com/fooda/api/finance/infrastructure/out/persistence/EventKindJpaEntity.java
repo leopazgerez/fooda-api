@@ -1,17 +1,26 @@
 package com.fooda.api.finance.infrastructure.out.persistence;
 
+import com.fooda.api.shared.infrastructure.out.persistence.AuditedJpaEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
-/** Tabla de referencia (la siembra V8): sin auditoría ni borrado lógico. */
+/** Tabla de referencia (la siembran V8 y V10): solo lectura. */
 @Entity
 @Table(name = "analysis_event_kind")
-class EventKindJpaEntity {
+@SQLRestriction("deleted_at IS NULL")
+class EventKindJpaEntity extends AuditedJpaEntity {
 
     @Id
-    @Column(name = "code", length = 20)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "analysis_event_kind_id")
+    Long id;
+
+    @Column(name = "code", nullable = false, length = 20)
     String code;
 
     @Column(name = "name", nullable = false, length = 60)

@@ -11,5 +11,5 @@ public interface LookupUseCase {
 
     LookupItem get(String type, String code);
 
-    LookupItem update(String type, String code, LookupChanges changes);
+    LookupItem update(String type, String code, LookupChanges changes, long actorId);
 }

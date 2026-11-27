@@ -20,6 +20,6 @@ public class EventKindPersistenceAdapter implements EventKindRepository {
     @Transactional(readOnly = true)
     public List<EventKindLabel> findAll() {
         return repo.findAllByOrderBySortOrder().stream()
-                .map(e -> new EventKindLabel(e.code, e.name, e.description)).toList();
+                .map(e -> new EventKindLabel(e.id, e.code, e.name, e.description)).toList();
     }
 }

@@ -12,12 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
-/** Las 4 tablas de V9 tienen las mismas columnas: un adapter JDBC en lugar de 4 entidades iguales. */
+/** Las 4 tablas de V9/V10 tienen las mismas columnas: un adapter JDBC en lugar de 4 entidades iguales. */
 @Repository
 public class LookupPersistenceAdapter implements LookupRepository {
 
-    private static final RowMapper<LookupItem> ROW = (rs, i) -> new LookupItem(rs.getString("code"),
-            rs.getString("name"), rs.getInt("sort_order"), rs.getBoolean("active"), rs.getLong("version"));
+    private static final RowMapper<LookupItem> ROW = (rs, i) -> new LookupItem(rs.getLong("id"),
+            rs.getString("code"), rs.getString("name"), rs.getInt("sort_order"), rs.getBoolean("active"),
+            rs.getLong("version"));
 
     private final JdbcTemplate jdbc;
 
@@ -35,24 +36,30 @@ public class LookupPersistenceAdapter implements LookupRepository {
         };
     }
 
+    private static String select(LookupType type) {
+        return "SELECT " + table(type) + "_id AS id, code, name, sort_order, active, version FROM " + table(type)
+                + " WHERE deleted_at IS NULL";
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<LookupItem> findAll(LookupType type) {
-        return jdbc.query("SELECT * FROM " + table(type) + " ORDER BY sort_order, code", ROW);
+        return jdbc.query(select(type) + " ORDER BY sort_order, code", ROW);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<LookupItem> find(LookupType type, String code) {
-        return jdbc.query("SELECT * FROM " + table(type) + " WHERE code = ?", ROW, code).stream().findFirst();
+        return jdbc.query(select(type) + " AND code = ?", ROW, code).stream().findFirst();
     }
 
     @Override
     @Transactional
-    public LookupItem update(LookupType type, LookupItem item) {
-        int n = jdbc.update("UPDATE " + table(type) + " SET name = ?, sort_order = ?, active = ?, version = version + 1"
-                + " WHERE code = ? AND version = ?", item.name(), item.sortOrder(), item.active(), item.code(),
-                item.version());
+    public LookupItem update(LookupType type, LookupItem item, long actorId) {
+        int n = jdbc.update("UPDATE " + table(type) + " SET name = ?, sort_order = ?, active = ?,"
+                + " version = version + 1, updated_at = now(), updated_by = ?"
+                + " WHERE code = ? AND version = ? AND deleted_at IS NULL",
+                item.name(), item.sortOrder(), item.active(), actorId, item.code(), item.version());
         if (n == 0) {
             throw new OptimisticLockingFailureException(table(type) + " " + item.code() + " changed meanwhile");
         }

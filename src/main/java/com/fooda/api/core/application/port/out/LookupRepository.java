@@ -13,6 +13,6 @@ public interface LookupRepository {
 
     Optional<LookupItem> find(LookupType type, String code);
 
-    /** Nombre, orden y activo; 409 si {@code item.version()} ya no es la guardada. */
-    LookupItem update(LookupType type, LookupItem item);
+    /** Nombre, orden y activo, a nombre de {@code actorId}; 409 si {@code item.version()} ya no es la guardada. */
+    LookupItem update(LookupType type, LookupItem item, long actorId);
 }

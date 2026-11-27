@@ -76,7 +76,7 @@ class AnalysisControllerTest {
     @Test
     void eventKindsNeedFinanceRead() throws Exception {
         given(analysis.eventKinds()).willReturn(List.of(
-                new EventKindLabel("recipe", "Cambio de receta", "Un plato del pack cambió de receta")));
+                new EventKindLabel(1L, "recipe", "Cambio de receta", "Un plato del pack cambió de receta")));
         mvc.perform(get("/api/analysis/event-kinds").with(as("SALES_READ"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/analysis/event-kinds").with(as("FINANCE_READ"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].code").value("recipe"))

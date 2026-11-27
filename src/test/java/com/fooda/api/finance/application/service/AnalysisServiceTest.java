@@ -52,7 +52,7 @@ class AnalysisServiceTest {
     private final InMemorySettingsRepository settings = new InMemorySettingsRepository();
     private final AnalysisService service = new AnalysisService(sales, packs, dishes, branches, productions, supplies,
             expenses, closes, settings,
-            () -> List.of(new EventKindLabel("recipe", "Cambio de receta", "Un plato cambió de receta")),
+            () -> List.of(new EventKindLabel(1L, "recipe", "Cambio de receta", "Un plato cambió de receta")),
             new BusinessCalendar(Clock.fixed(Instant.parse("2026-11-16T15:00:00Z"), ZoneOffset.UTC)));
 
     {
