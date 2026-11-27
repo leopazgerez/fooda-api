@@ -172,6 +172,66 @@ class AnalysisServiceTest {
     }
 
     @Test
+    void priceChangeOfACompositePartReachesThePacksUsingTheComposite() {
+        supplies.save(new Supply(2L, "Pimiento rojo", Unit.G, 1, null, BigDecimal.ONE, null, null, null, true, null));
+        supplies.save(new Supply(3L, "Pimiento verde", Unit.G, 1, null, BigDecimal.ONE, null, null, null, true, null));
+        supplies.save(new Supply(4L, "Pimiento", Unit.G, 1, null, BigDecimal.ONE, null, null,
+                new Composite(CompositeRule.AVERAGE, List.of(2L, 3L)), true, null));
+        Dish d = new Dish(dishA, "Wok", List.of(new RecipeLine(4L, new BigDecimal("2"), Unit.G, BigDecimal.ONE)), null);
+        var snap = new ProductionSnapshot(Map.of(2L, BigDecimal.ONE, 3L, BigDecimal.ONE, 4L, BigDecimal.ONE),
+                Map.of(dishA, d), List.of(new SnapshotPack(pack, 1L, List.of(new MenuSlot(1, dishA)))),
+                settings.require(), supplies.findAll());
+        LocalDate day = LocalDate.of(2026, 11, 3);
+        productions.save(new Production(1L, "1 NOV 26", 1, ProductionStatus.CLOSED, day, day,
+                List.of(new ProductionLine(pack, 10, 10)), snap, Map.of(), null, null));
+        supplies.addPrice(new SupplyPrice(null, 2L, LocalDate.of(2026, 10, 1), new BigDecimal("1")));
+        supplies.addPrice(new SupplyPrice(null, 2L, LocalDate.of(2026, 11, 10), new BigDecimal("3")));
+        // 2 g del compuesto promedio = 1 g de rojo; +2 por gramo
+        assertThat(service.priceChanges(NOV1, NOV16).supplies()).singleElement()
+                .satisfies(x -> assertThat(x.impactPerPack()).singleElement()
+                        .satisfies(i -> assertThat(i.amount()).isEqualByComparingTo("2")));
+    }
+
+    @Test
+    void priceChangeImpactUsesTheContentFrozenWithTheQuantities() {
+        lot(1, 1, "2026-11-03", "1");
+        supplies.save(new Supply(1L, "Harina", Unit.G, 1, null, new BigDecimal("2"), null, null, null, true, null));
+        supplies.addPrice(new SupplyPrice(null, 1L, LocalDate.of(2026, 10, 1), new BigDecimal("1")));
+        supplies.addPrice(new SupplyPrice(null, 1L, LocalDate.of(2026, 11, 10), new BigDecimal("1.5")));
+        assertThat(service.priceChanges(NOV1, NOV16).supplies()).singleElement()
+                .satisfies(x -> assertThat(x.impactPerPack()).singleElement()
+                        .satisfies(i -> assertThat(i.amount()).isEqualByComparingTo("0.5")));
+    }
+
+    @Test
+    void rangeStartingAfterItsEndIs400() {
+        for (Runnable call : List.<Runnable>of(() -> service.summary(NOV16, NOV1, null),
+                () -> service.margin(NOV16, NOV1, null), () -> service.events(NOV16, NOV1, null, null),
+                () -> service.priceChanges(NOV16, NOV1), () -> service.packs(NOV16, NOV1, null, null))) {
+            assertThatThrownBy(call::run).isInstanceOf(ValidationException.class).extracting("field", "message")
+                    .containsExactly("from", "La fecha desde no puede ser posterior a la fecha hasta");
+        }
+    }
+
+    @Test
+    void chargedPriceChangeOnTheFirstPeriodOfTheRangeIsAnEvent() {
+        long a = branch("JVG");
+        lot(1, 1, "2026-09-03", "400");
+        sales.add(new Sale(null, LocalDate.of(2026, 9, 5), a, null, SaleType.RETAIL, null, null, null, null, null,
+                List.of(new SaleLine(1, pack, 1, new BigDecimal("900")))));
+        sell(LocalDate.of(2026, 10, 5), a, 1, 1);
+        sales.add(new Sale(null, LocalDate.of(2026, 11, 5), a, null, SaleType.RETAIL, null, null, null, null, null,
+                List.of(new SaleLine(1, pack, 1, new BigDecimal("1300")))));
+        // el salto de sep a oct queda fuera del rango; el de oct a nov cae en su primer período
+        assertThat(service.events(NOV1, NOV16, null, null).events()).singleElement().satisfies(x -> {
+            assertThat(x.kind()).isEqualTo("charged_price");
+            assertThat(x.date()).isEqualTo(NOV1);
+            assertThat(x.before()).isEqualByComparingTo("1000");
+            assertThat(x.after()).isEqualByComparingTo("1300");
+        });
+    }
+
+    @Test
     void eventsNameTheirSubjects() {
         version("2026-09-05", dishA, dishA);
         version("2026-11-05", dishB, dishA);

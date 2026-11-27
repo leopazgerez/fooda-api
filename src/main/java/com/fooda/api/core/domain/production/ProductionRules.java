@@ -153,7 +153,7 @@ public final class ProductionRules {
     }
 
     /** Reparte un compuesto: AVERAGE en partes iguales; MAX todo a la parte más cara del snapshot. */
-    private static Map<Long, BigDecimal> expand(Supply supply, BigDecimal quantity, Map<Long, Supply> byId,
+    public static Map<Long, BigDecimal> expand(Supply supply, BigDecimal quantity, Map<Long, Supply> byId,
                                                 Map<Long, BigDecimal> costs) {
         if (supply.composite() == null) {
             return Map.of(supply.id(), quantity);

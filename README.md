@@ -166,12 +166,18 @@ Errores: siempre JSON `{message, status, timestamp}` y, si aplica, `field` (por 
 | `GET /api/finance/monthly` | Un objeto por mes: `{month, produced, sold, soldRatio, sales, payments, paidExpenses, cashResult, closed, closedOn, overhead:{value, provisional, reference}, profit, profitInPacks, cashResultInPacks, reserves:[{name, percentage, amount}]}` |
 | `POST /api/finance/month-closes` `{month:"YYYY-MM"}` | 201 + `Location`, guarda la foto del mes. 400 en `month` si es inválido o posterior al actual; 409 "Ese mes ya está cerrado" |
 | `DELETE /api/finance/month-closes/{month}` | 204, reabre el mes. 404 "Ese mes no está cerrado" |
-| `GET /api/analysis/packs?from=&to=&groupBy=month\|week` | `{from, to, groupBy, rows:[{period, packId, pack, branchId, branch, quantity, amount}], changes:[{packId, pack, validFrom, versionId}]}` de ventas por pack y sede |
+| `GET /api/analysis/packs?from=&to=&groupBy=month\|week&branchId=` | `{from, to, groupBy, rows:[{period, packId, pack, branchId, branch, quantity, amount}], changes:[{packId, pack, validFrom, versionId}]}` de ventas por pack y sede |
+| `GET /api/analysis/summary?from=&to=&branchId=` | `{from, to, previousFrom, previousTo, current, previous}`, cada uno `{packs, amount, profit, margin}`: el rango contra el período anterior de igual duración |
+| `GET /api/analysis/packs/margin?from=&to=&branchId=` | `{from, to, packs:[{packId, pack, sold, avgPrice, avgCost, profitPerPack, margin}], productions:[{productionId, code, closedOn, packId, pack, costPerPack}]}` (producciones cerradas en el rango, sin el lote inicial) |
+| `GET /api/analysis/events?from=&to=&groupBy=month\|week&branchId=` | `{from, to, events:[{date, kind, packId, pack, dishId, dish, supplyId, supply, productionId, production, versionId, before, after}]}` por fecha desc. `kind`: `composition` (versión nueva del pack), `recipe` (receta distinta a la de la producción anterior), `pack_price`, `charged_price` (precio medio cobrado que cambia ≥ 1 % contra el período anterior, también en el primer período del rango) y `supply_price` (salto ≥ `priceRiseAlert`) |
+| `GET /api/analysis/productions/{id}/cost-drivers?packId=` | `{productionId, code, previousProductionId, previousCode, packId, pack, totalBefore, totalAfter, drivers:[{supplyId, supply, priceEffect, quantityEffect, total}]}`: qué movió el costo por pack contra la producción cerrada anterior de ese pack (`supplyId` 0 = gastos fijos del mes). 400 en `packId` si el pack no está en la producción |
+| `GET /api/analysis/supplies/price-changes?from=&to=` | `{from, to, supplies:[{supplyId, supply, firstPrice, lastPrice, changePct, impactPerPack:[{packId, pack, amount}]}]}`: último precio del rango contra el anterior; el impacto usa las cantidades de la última producción cerrada (las partes de un compuesto cuentan) |
 | `GET /api/analysis/packs/{id}/version-at?date=` | Versión del pack vigente en esa fecha |
 | `GET /api/dashboard` | `{today, month, salesPreviousMonthSamePeriod, stockByBranch, salesByPack, productions, payback, notices:{followUps, birthdays, lowPackaging, pendingPurchases}}` |
 
 - **Foto del mes cerrado:** al cerrar se guarda el cálculo del mes como `jsonb` (`month_close`). `GET /api/finance/monthly` devuelve esa foto para los meses cerrados (`closed: true`), así que cambiar el precio del pack o los ajustes después no la altera; los meses abiertos se calculan en vivo.
 - **Mes cerrado:** toda escritura con fecha en ese mes (ventas, gastos, traslados, ajustes, compras, cierre y reapertura de producciones) da 409 con `field: "date"` y "Ese mes está cerrado".
+- **Rangos de análisis:** `from` por defecto es el primer día de dos meses atrás y `to` hoy; 400 en `from` si es posterior a `to`.
 - **Reapertura:** `DELETE /api/finance/month-closes/{month}` borra la foto y vuelve a permitir las escrituras; el mes se recalcula en vivo.
 - Las reglas viven en `core/domain/finance`; el flujo completo está en `FinanceFlowTest`.
 

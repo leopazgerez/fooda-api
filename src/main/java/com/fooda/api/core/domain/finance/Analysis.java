@@ -162,6 +162,19 @@ public final class Analysis {
         return Costs.quantitiesPerPack(sp.menus(), p.snapshot().dishes(), byId, p.snapshot().settings(), supplies);
     }
 
+    /** {@link #quantities} con cada compuesto repartido en sus partes, como en la lista de compras. */
+    public static Map<Long, BigDecimal> partQuantities(Production p, long packId, List<Supply> live) {
+        Map<Long, Supply> byId = new HashMap<>();
+        ProductionRules.suppliesOf(p, live).forEach(s -> byId.put(s.id(), s));
+        Map<Long, BigDecimal> out = new HashMap<>();
+        quantities(p, packId, live).forEach((id, q) -> {
+            Supply s = byId.get(id);
+            (s == null ? Map.of(id, q) : ProductionRules.expand(s, q, byId, p.snapshot().costs()))
+                    .forEach((part, pq) -> out.merge(part, pq, BigDecimal::add));
+        });
+        return out;
+    }
+
     private static Map<Long, BigDecimal> actualCosts(Production p) {
         Map<Long, BigDecimal> c = new HashMap<>(p.snapshot() == null ? Map.of() : p.snapshot().costs());
         c.putAll(p.paidCosts());
@@ -290,7 +303,10 @@ public final class Analysis {
                     continue;
                 }
                 Charged cur = new Charged(e.getKey(), ratio(e.getValue()[1], e.getValue()[0]));
-                if (prev != null && prev.price().signum() > 0
+                // rows can start a period early (lookback) so the first period in range has one to compare with
+                boolean inRange = cur.period().compareTo(
+                        period(from, cur.period().length() == 7 ? GroupBy.MONTH : GroupBy.WEEK)) >= 0;
+                if (inRange && prev != null && prev.price().signum() > 0
                         && ratio(cur.price(), prev.price()).subtract(BigDecimal.ONE).abs()
                         .compareTo(CHARGED_PRICE_STEP) >= 0) {
                     out.add(new Event(periodStart(cur.period()), "charged_price", pack, null, null, null, null,
@@ -324,6 +340,12 @@ public final class Analysis {
         d.recipe().forEach(l -> k.add(List.of(l.supplyId(), l.quantity().stripTrailingZeros(), l.unit(),
                 l.portions().stripTrailingZeros())));
         return k;
+    }
+
+    /** Inicio del período anterior al que contiene {@code from}: desde ahí se arman las filas para {@link #events}. */
+    public static LocalDate lookback(LocalDate from, GroupBy g) {
+        LocalDate first = periodStart(period(from, g));
+        return g == GroupBy.MONTH ? first.minusMonths(1) : first.minusWeeks(1);
     }
 
     private static LocalDate periodStart(String period) {

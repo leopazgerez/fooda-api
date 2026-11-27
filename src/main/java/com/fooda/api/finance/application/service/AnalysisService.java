@@ -19,6 +19,7 @@ import com.fooda.api.core.domain.finance.Analysis;
 import com.fooda.api.core.domain.finance.SaleProfits;
 import com.fooda.api.core.domain.production.Production;
 import com.fooda.api.core.domain.production.ProductionLine;
+import com.fooda.api.core.domain.production.ProductionRules;
 import com.fooda.api.core.domain.production.SnapshotPack;
 import com.fooda.api.core.domain.sales.Sale;
 import com.fooda.api.finance.application.port.in.AnalysisEvents;
@@ -76,8 +77,14 @@ public class AnalysisService implements AnalysisUseCase {
         this.calendar = calendar;
     }
 
-    private LocalDate start(LocalDate from) {
-        return from != null ? from : calendar.today().minusMonths(2).withDayOfMonth(1);
+    /** {start, end}: por defecto dos meses atrás hasta hoy; 400 en {@code from} si empieza después de terminar. */
+    private LocalDate[] range(LocalDate from, LocalDate to) {
+        LocalDate end = calendar.orToday(to);
+        LocalDate start = from != null ? from : calendar.today().minusMonths(2).withDayOfMonth(1);
+        if (start.isAfter(end)) {
+            throw new ValidationException("from", "La fecha desde no puede ser posterior a la fecha hasta");
+        }
+        return new LocalDate[]{start, end};
     }
 
     private void requireBranch(Long branchId) {
@@ -112,8 +119,9 @@ public class AnalysisService implements AnalysisUseCase {
     @Override
     public AnalysisSummary summary(LocalDate from, LocalDate to, Long branchId) {
         requireBranch(branchId);
-        LocalDate end = calendar.orToday(to);
-        LocalDate start = start(from);
+        LocalDate[] range = range(from, to);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
         LocalDate[] prev = Analysis.previousRange(start, end);
         List<Sale> all = sales.findAll();
         SaleProfits profits = profits();
@@ -125,8 +133,9 @@ public class AnalysisService implements AnalysisUseCase {
     @Override
     public PackMargins margin(LocalDate from, LocalDate to, Long branchId) {
         requireBranch(branchId);
-        LocalDate end = calendar.orToday(to);
-        LocalDate start = start(from);
+        LocalDate[] range = range(from, to);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
         SaleProfits profits = profits();
         Map<Long, String> names = packNames();
         var rows = Analysis.packMargins(sales.findAll(), start, end, branchId, profits).stream()
@@ -150,15 +159,16 @@ public class AnalysisService implements AnalysisUseCase {
     public AnalysisEvents events(LocalDate from, LocalDate to, String groupBy, Long branchId) {
         requireBranch(branchId);
         var g = Analysis.GroupBy.of(groupBy);
-        LocalDate end = calendar.orToday(to);
-        LocalDate start = start(from);
+        LocalDate[] range = range(from, to);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
         List<Production> lots = closedLots();
         Map<Long, Production> lotById = lots.stream().collect(Collectors.toMap(Production::id, Function.identity()));
         Map<Long, String> packNames = packNames();
         Map<Long, String> supplyNames = supplies.findAll().stream()
                 .collect(Collectors.toMap(Supply::id, Supply::name));
         Map<Long, String> dishNames = dishes.findAll().stream().collect(Collectors.toMap(Dish::id, Dish::name));
-        var events = Analysis.events(packs.findAllVersions(), lots, Analysis.rows(salesOf(branchId), start, end, g),
+        var events = Analysis.events(packs.findAllVersions(), lots, Analysis.rows(salesOf(branchId), Analysis.lookback(start, g), end, g),
                         supplies.findAllPrices(), settings.require().priceRiseAlert(), start, end).stream()
                 .map(e -> {
                     Production lot = e.productionId() == null ? null : lotById.get(e.productionId());
@@ -208,21 +218,30 @@ public class AnalysisService implements AnalysisUseCase {
 
     @Override
     public PriceChanges priceChanges(LocalDate from, LocalDate to) {
-        LocalDate end = calendar.orToday(to);
-        LocalDate start = start(from);
+        LocalDate[] range = range(from, to);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
         List<Supply> live = supplies.findAll();
         Map<Long, Supply> byId = live.stream().collect(Collectors.toMap(Supply::id, Function.identity()));
         Production last = closedLots().stream().filter(p -> !p.closedOn().isAfter(end)).reduce((a, b) -> b)
                 .orElse(null);
         Map<Long, String> packNames = packNames();
+        // quantities and content from the same frozen supplies; composites split into their parts
+        Map<Long, Supply> frozen = new HashMap<>();
+        Map<Long, Map<Long, BigDecimal>> quantities = new HashMap<>();
+        if (last != null) {
+            ProductionRules.suppliesOf(last, live).forEach(f -> frozen.put(f.id(), f));
+            last.snapshot().packs().forEach(sp ->
+                    quantities.put(sp.packId(), Analysis.partQuantities(last, sp.packId(), live)));
+        }
         var out = Analysis.priceChanges(supplies.findAllPrices(), start, end).stream().map(c -> {
             Supply s = byId.get(c.supplyId());
+            Supply f = frozen.getOrDefault(c.supplyId(), s);
             List<PriceChanges.PackImpact> impact = new ArrayList<>();
-            if (last != null && s != null && s.content() != null && s.content().signum() > 0) {
-                BigDecimal perUnit = c.lastPrice().subtract(c.firstPrice()).divide(s.content(), Decimals.MC);
+            if (last != null && f != null && f.content() != null && f.content().signum() > 0) {
+                BigDecimal perUnit = c.lastPrice().subtract(c.firstPrice()).divide(f.content(), Decimals.MC);
                 for (SnapshotPack sp : last.snapshot().packs()) {
-                    BigDecimal q = Analysis.quantities(last, sp.packId(), live).getOrDefault(c.supplyId(),
-                            BigDecimal.ZERO);
+                    BigDecimal q = quantities.get(sp.packId()).getOrDefault(c.supplyId(), BigDecimal.ZERO);
                     if (q.signum() > 0) {
                         impact.add(new PriceChanges.PackImpact(sp.packId(),
                                 packNames.getOrDefault(sp.packId(), MISSING), q.multiply(perUnit)));
@@ -239,8 +258,9 @@ public class AnalysisService implements AnalysisUseCase {
     public PackAnalysis packs(LocalDate from, LocalDate to, String groupBy, Long branchId) {
         requireBranch(branchId);
         var g = Analysis.GroupBy.of(groupBy);
-        LocalDate end = calendar.orToday(to);
-        LocalDate start = start(from);
+        LocalDate[] range = range(from, to);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
         List<Pack> allPacks = packs.findAll();
         Map<Long, String> packNames = allPacks.stream().collect(Collectors.toMap(Pack::id, Pack::name));
         Map<Long, String> branchNames = branches.findAll().stream()
